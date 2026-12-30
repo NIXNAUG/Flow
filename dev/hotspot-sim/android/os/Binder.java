@@ -1,0 +1,2 @@
+package android.os; import java.util.*; 
+public class Binder implements IBinder { public boolean alive=true; public List<DeathRecipient> l=new ArrayList<>(); public void linkToDeath(DeathRecipient r,int f) throws RemoteException { if(!alive) throw new RemoteException(); l.add(r);} public boolean unlinkToDeath(DeathRecipient r,int f){return l.remove(r);} public boolean pingBinder(){return alive;} public void die(){alive=false; for(DeathRecipient r:new ArrayList<>(l)) r.binderDied();} }

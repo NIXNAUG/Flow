@@ -1,0 +1,5 @@
+package android.net; import java.util.*; 
+/** 模拟系统：热点开关、出口选择规则与安卓源码一致。 */ public class Sys { public static List<Network> nets=new java.util.concurrent.CopyOnWriteArrayList<>(List.of(new Network("rmnet0"))); public static boolean broken; public static boolean prefer,hotspot,refuseStart; public static String upstream; static int n;
+ public static synchronized void on(){ hotspot=true; choose(); } public static synchronized void off(){ hotspot=false; upstream=null; save(); }
+ public static void choose(){ upstream="rmnet0"; if(prefer&&!broken) for(Network x:nets) if(x.iface.startsWith("testtun")){upstream=x.iface;break;} save(); }
+ static void save(){ try { java.nio.file.Files.writeString(java.nio.file.Path.of("/tmp/tether"),"Tethering:\n  Tether state:\n"+(hotspot?"    wlan1 - TetheredState - lastError = 0\n":"")+"  Upstream wanted: "+hotspot+"\n  Current upstream interface(s): "+(upstream==null?"null":"["+upstream+"]")+"\n"); } catch(Exception e){throw new RuntimeException(e);} } }

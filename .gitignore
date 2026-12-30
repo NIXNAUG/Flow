@@ -1,0 +1,12 @@
+build/
+private.properties
+*.jks
+*.keystore
+*.apk
+*.idsig
+__pycache__/
+*.pyc
+dev/ui/*.png
+.idea/
+.vscode/
+

@@ -1,0 +1,2 @@
+package android.net; import java.util.*; 
+public class LinkProperties { public String n; public void setInterfaceName(String s){n=s;} public String getInterfaceName(){return n;} public void setDnsServers(Collection<java.net.InetAddress> c){} }

@@ -1,0 +1,2 @@
+package android.net; import java.util.*; 
+public class TestNetworkManager { public TestNetworkInterface createTunInterface(LinkAddress[] a){ TestNetworkInterface t=new TestNetworkInterface(); t.n="testtun"+(Sys.n++); return t; } public void setupTestNetwork(LinkProperties l,boolean m,android.os.IBinder b){ Sys.nets.add(new Network(l.n)); } public void teardownTestNetwork(Network n){ Sys.nets.removeIf(x->x.iface.equals(n.iface)); if(n.iface.equals(Sys.upstream)) Sys.choose(); } }

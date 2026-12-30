@@ -1,0 +1,2 @@
+package android.net; import java.util.*; 
+public class TestNetworkInterface { String n; android.os.ParcelFileDescriptor f=new android.os.ParcelFileDescriptor(); public String getInterfaceName(){return n;} public android.os.ParcelFileDescriptor getFileDescriptor(){return f;} }

@@ -1,0 +1,2 @@
+package android.net; import java.util.*; 
+public class NetworkCapabilities { public static final int NET_CAPABILITY_NOT_VPN=15,NET_CAPABILITY_TRUSTED=14,NET_CAPABILITY_INTERNET=12,TRANSPORT_CELLULAR=0; public boolean hasCapability(int c){return true;} public boolean hasTransport(int t){return false;} }

@@ -1,0 +1,2 @@
+package android.os; import java.util.*; 
+public class ParcelFileDescriptor { public static int next=50; public static Set<Integer> open=new TreeSet<>(); int fd; public ParcelFileDescriptor(){fd=next++; open.add(fd);} public ParcelFileDescriptor dup(){return new ParcelFileDescriptor();} public java.io.FileDescriptor getFileDescriptor(){return new java.io.FileDescriptor();} public int detachFd(){return fd;} public void close() throws java.io.IOException {open.remove(fd);} }

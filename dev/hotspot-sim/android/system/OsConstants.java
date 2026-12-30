@@ -1,0 +1,1 @@
+package android.system; public class OsConstants { public static int F_GETFL=3,F_SETFL=4,O_NONBLOCK=2048; }

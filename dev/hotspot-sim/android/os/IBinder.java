@@ -1,0 +1,2 @@
+package android.os; import java.util.*; 
+public interface IBinder { interface DeathRecipient { void binderDied(); } void linkToDeath(DeathRecipient r,int f) throws RemoteException; boolean unlinkToDeath(DeathRecipient r,int f); boolean pingBinder(); }

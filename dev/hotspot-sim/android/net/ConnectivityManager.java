@@ -1,0 +1,4 @@
+package android.net; import java.util.*; 
+public class ConnectivityManager { public static class NetworkCallback {} android.content.Context c; public ConnectivityManager(android.content.Context c){this.c=c;} public static Set<NetworkCallback> holds=Collections.synchronizedSet(new HashSet<>());
+ public Network[] getAllNetworks(){ return Sys.nets.toArray(new Network[0]); } public LinkProperties getLinkProperties(Network n){ LinkProperties l=new LinkProperties(); l.n=n.iface; return l; } public NetworkCapabilities getNetworkCapabilities(Network n){return new NetworkCapabilities();}
+ public void requestNetwork(NetworkRequest r,NetworkCallback b){ holds.add(b);} public void unregisterNetworkCallback(NetworkCallback b){ holds.remove(b);} }

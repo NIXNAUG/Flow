@@ -1,0 +1,2 @@
+package io.github.nixnaug.flow; import java.util.*;
+public class Hotspot { String name="wlan1"; Hotspot(){} Hotspot(String n){name=n;} int type(){return name.startsWith("bt")?2:name.matches("(rndis|usb|ncm).*")?1:0;} static boolean wifi(List<Hotspot> l){for(Hotspot h:l)if(h.type()==0)return true;return false;} }

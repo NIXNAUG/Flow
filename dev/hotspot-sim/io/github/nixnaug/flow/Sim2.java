@@ -1,0 +1,17 @@
+package io.github.nixnaug.flow; import java.util.*; import android.net.*; import android.os.*; import rikka.shizuku.Shizuku;
+public class Sim2 { static List<Hotspot> seen=List.of(); static boolean usb; static Handler h; static Share s; static int rescans;
+ static List<Hotspot> now(){ List<Hotspot> l=new ArrayList<>(); if(usb) l.add(new Hotspot("rndis0")); if(Sys.hotspot) l.add(new Hotspot()); return l; }
+ static void fresh(){ Sys.broken=Sys.refuseStart=usb=false; Sys.off(); seen=List.of(); Shizuku.svc=null; Share.prepared=Share.routed=false; Share.problem=""; Share.wish=0; ConnectivityManager.holds.clear(); h=new Handler(null);
+  s=new Share(new android.content.Context(),h,new Share.Host(){ public boolean reconfigure(){return true;} public List<Hotspot> hotspots(){return seen;} public void changed(){} public void rescan(){rescans++;} });
+  final Share me=s; new Thread(()->{ while(s==me){ try{Thread.sleep(350);}catch(Exception e){} List<Hotspot> n=now(); if(n.size()!=seen.size()) try{ Sim.on(h,()->{ seen=now(); me.hotspotChanged(); }); }catch(Exception e){} } }).start(); }
+ static void st(String t){ System.out.printf("  %-24s 开关=%s 状态=%s 走代理=%s 系统热点=%s 出口=%s 提示=%s%n",t,Hotspot.wifi(seen)?"开":"关",new String[]{"-","正在开","正在关"}[Share.wish],Share.routed,Sys.hotspot,Sys.upstream,Share.problem); }
+ public static void main(String[] a) throws Exception { Handler.SPEED=.2; Shizuku.start();
+  System.out.println("1 已连接，点开"); fresh(); Sim.on(h,s::start); Sim.z(.6); st("连接后"); Sim.on(h,s::turnOn); st("刚点"); Sim.z(2.5); st("过一会儿"); Sim.on(h,s::turnOff); st("点关"); Sim.z(1.8); st("关后"); Sim.on(h,s::turnOn); Sim.z(2.5); st("再开"); Sim.on(h,s::stop); Sim.z(.5); st("断开代理");
+  System.out.println("2 没连接就点开：出口还没备好"); fresh(); Sim.on(h,()->{ Share.wish=Share.OPENING; s.start(); s.turnOn(); }); st("刚连上"); Sim.z(3); st("过一会儿"); Sim.on(h,s::stop);
+  System.out.println("3 系统不让开"); fresh(); Sim.on(h,s::start); Sim.z(.6); Sys.refuseStart=true; Sim.on(h,s::turnOn); Sim.z(.5); st("点开后"); Sim.on(h,s::stop); st("断开后");
+  System.out.println("4 热点先被手动打开、出口不对"); fresh(); Sys.on(); Sim.z(.3); Sim.on(h,()->{ s.start(); s.turnOn(); }); Sim.z(9); st("点开后"); Sim.on(h,s::stop);
+  System.out.println("5 机型不支持，热点始终走流量"); fresh(); Sys.broken=true; Sim.on(h,()->{ s.start(); s.turnOn(); }); Sim.z(12); st("最后"); Sim.on(h,s::stop);
+  System.out.println("6 Shizuku 停了再点"); fresh(); Sim.on(h,s::start); Sim.z(.6); var f=Share.class.getDeclaredField("token"); f.setAccessible(true); Shizuku.tok=(Binder)f.get(s); Shizuku.kill(); Sim.z(.3); Sim.on(h,s::turnOn); st("点开"); Shizuku.start(); Sim.z(1.5); Sim.on(h,s::turnOn); Sim.z(2.5); st("恢复后再点"); Sim.on(h,s::stop);
+  System.out.println("7 一直没授权/没回应"); fresh(); Shizuku.granted=false; Sim.on(h,()->{ s.start(); s.turnOn(); }); st("刚点"); Sim.z(9.5); st("超时后"); Shizuku.granted=true; Sim.on(h,s::stop);
+  System.out.println("8 USB 共享开着，只开关 Wi-Fi 热点"); fresh(); usb=true; Sim.on(h,s::start); Sim.z(.9); Sim.on(h,s::turnOn); Sim.z(2.5); st("点开"); Sim.on(h,s::turnOff); Sim.z(1.8); st("点关"); System.out.println("     USB 还在="+(seen.size()==1&&seen.get(0).name.equals("rndis0"))); Sim.on(h,s::stop);
+  System.out.println("9 开到一半断开"); fresh(); Sim.on(h,()->{ Share.wish=Share.OPENING; s.start(); s.turnOn(); s.stop(); }); Sim.z(1.5); st("断开后"); System.exit(0); } }

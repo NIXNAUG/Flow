@@ -1,0 +1,6 @@
+package android.net; import java.util.*; 
+public class TetheringManager { android.content.Context c; public TetheringManager(android.content.Context c){this.c=c;} void chk(){ if(!c.getOpPackageName().equals("com.android.shell")) throw new SecurityException("pkg "+c.getOpPackageName()); }
+ public void setPreferTestNetworks(boolean b){ if(android.os.Build.VERSION.SDK_INT<33) throw new RuntimeException("x"); Sys.prefer=b; } public void stopTethering(int t){ chk(); if(t==0&&Sys.hotspot){ System.out.println("      [系统] 热点关"); Sys.off(); } }
+ public interface StartTetheringCallback { default void onTetheringStarted(){} default void onTetheringFailed(int e){} }
+ public static class TetheringRequest { boolean ex; public static class Builder { TetheringRequest r=new TetheringRequest(); public Builder(int t){} public Builder setExemptFromEntitlementCheck(boolean b){r.ex=b;return this;} public TetheringRequest build(){return r;} } }
+ public void startTethering(TetheringRequest r,java.util.concurrent.Executor e,StartTetheringCallback cb){ chk(); new Thread(()->e.execute(()->{ if(r.ex||Sys.refuseStart) cb.onTetheringFailed(5); else { System.out.println("      [系统] 热点开"); Sys.on(); cb.onTetheringStarted(); } })).start(); } }

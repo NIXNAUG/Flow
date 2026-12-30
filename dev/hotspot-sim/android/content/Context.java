@@ -1,0 +1,5 @@
+package android.content; import java.util.*; 
+public class Context { public static final String CONNECTIVITY_SERVICE="connectivity", WIFI_SERVICE="wifi"; Attr mAttributionSource=new Attr("io.github.nixnaug.flow"); public String getPackageName(){return "io.github.nixnaug.flow";} public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}
+ public Context createPackageContext(String p,int f){ return new Context(); }
+ public String getOpPackageName(){return mAttributionSource.p;}
+ public Object getSystemService(String n){ if(n.equals("connectivity")) return new android.net.ConnectivityManager(this); if(n.equals("tethering")) return new android.net.TetheringManager(this); if(n.equals("test_network")) return new android.net.TestNetworkManager(); return null; } }

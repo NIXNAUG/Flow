@@ -1,0 +1,1 @@
+package android.system; public class Os { public static int fcntlInt(java.io.FileDescriptor f,int c,int a) throws ErrnoException {return 0;} }

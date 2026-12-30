@@ -1,0 +1,2 @@
+package android.content.pm; import java.util.*; 
+public class PackageManager { public static final int PERMISSION_GRANTED=0; public static class NameNotFoundException extends Exception {} public PackageInfo getPackageInfo(String s,int f) throws NameNotFoundException {return new PackageInfo();} }
