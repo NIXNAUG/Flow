@@ -11,19 +11,22 @@ final class Prefs {
 
     Prefs(Context c) {
         sp = c.getApplicationContext().getSharedPreferences("settings", Context.MODE_PRIVATE);
+        // 每个组件一启动都会先建 Prefs，语言在这里定下来。
+        Lang.choice = lang();
     }
+
+    /** zh、en，空串是跟随系统。 */
+    String lang() { return sp.getString("lang", ""); }
+    /** light、dark，空串是跟随系统。 */
+    String theme() { return sp.getString("theme", ""); }
+    /** 虚拟网卡：开着时手机上所有应用都走代理；关掉就只有填了本机代理的应用走。 */
+    boolean tun() { return sp.getBoolean("tun", true); }
 
     /** 配置列表和正在用的那一份，见 Profiles。 */
     String profiles() { return sp.getString("profiles", "[]"); }
     String profile() { return sp.getString("profile", ""); }
     /** 代理页的排序等显示方式，内容由网页自己定。 */
     String style() { return sp.getString("style", "{}"); }
-    /** 26.6 以前的单份订阅，只用来搬进配置列表。 */
-    String subUrl() { return sp.getString("subUrl", ""); }
-    String server() { return sp.getString("server", Defaults.SERVER); }
-    int port() { return sp.getInt("port", Defaults.PORT); }
-    String user() { return sp.getString("user", Defaults.USER); }
-    String pass() { return sp.getString("pass", Defaults.PASS); }
     /**
      * 静态 IP，格式和核心的节点一样；null 是用户没填，直接走代理。
      * 读不出来时一定要报错，不能当成没填：那样会悄悄改用机场的 IP。
@@ -32,18 +35,18 @@ final class Prefs {
         try {
             String saved = sp.getString("exit", null);
             if (saved != null) return saved.isEmpty() ? null : new JSONObject(saved);
-            // 26.6 以前分开存的 SOCKS5。
-            if (server().isEmpty()) return null;
-            JSONObject old = new JSONObject().put("type", "socks5").put("server", server()).put("port", port());
-            if (!user().isEmpty()) old.put("username", user()).put("password", pass());
-            return old;
+            // 自用包打包时写好的。
+            if (Defaults.SERVER.isEmpty()) return null;
+            JSONObject own = new JSONObject().put("type", "socks5").put("server", Defaults.SERVER).put("port", Defaults.PORT);
+            if (!Defaults.USER.isEmpty()) own.put("username", Defaults.USER).put("password", Defaults.PASS);
+            return own;
         } catch (JSONException e) {
             throw new IllegalStateException(Lang.t("静态 IP 的设置读不出来，请重新填一次", "Cannot read static IP settings. Please enter them again"), e);
         }
     }
     /** 自用包第一次打开时，把打包时写好的静态 IP 存进设置：以后换装公开包也不用重填。 */
     void adopt() {
-        if (sp.contains("exit") || server().isEmpty()) return;
+        if (sp.contains("exit") || Defaults.SERVER.isEmpty()) return;
         put("exit", exit().toString());
     }
 

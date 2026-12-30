@@ -40,6 +40,8 @@ public final class Pairing {
     static volatile boolean chained = true;
     static final AtomicInteger done = new AtomicInteger();
     static volatile boolean cancelled;
+    /** 上次全部测完的时刻。 */
+    static volatile long tested;
     /** 每有变化加一，界面据此决定要不要重画列表。 */
     static final AtomicInteger version = new AtomicInteger();
 
@@ -87,28 +89,39 @@ public final class Pairing {
             busy = false;
             version.incrementAndGet();
         }
-        // 核心会把上一次的选择缓存几秒，清掉它，马上按这轮结果选延迟最低的。
-        try {
-            Core.call("proxy.select", new JSONObject().put("group-name", ChainConfig.AUTO).put("proxy-name", ""), 10);
-        } catch (InterruptedException stop) {
-            throw stop;
-        } catch (Exception ignored) {
-            // 清不掉也只是晚几秒生效。
-        }
         int good = 0;
         for (Pair p : round) {
             if (p.delay == TESTING) p.delay = UNTESTED;
             if (p.delay > 0) good++;
         }
+        tested = System.currentTimeMillis();
+        choose();
         return good;
     }
 
     /** 只重测一个。 */
-    static void one(Pair p) {
+    static void one(Pair p) throws InterruptedException {
         p.delay = TESTING;
         version.incrementAndGet();
         p.delay = test(target(p.name));
         version.incrementAndGet();
+        choose();
+    }
+
+    /**
+     * 让核心用列表里延时最低的那个。不能让它自己挑：它会另外再测，结果和界面上的对不上。
+     * 指定的这个断了，核心会自动换到别的能用的。
+     */
+    private static void choose() throws InterruptedException {
+        Pair best = best();
+        try {
+            Core.call("proxy.select", new JSONObject().put("group-name", ChainConfig.AUTO)
+                    .put("proxy-name", best == null ? "" : target(best.name)), 10);
+        } catch (InterruptedException stop) {
+            throw stop;
+        } catch (Exception ignored) {
+            // 没指定成功，核心就按自己测的选。
+        }
     }
 
     /** 核心里代表「用这个节点出去」的名字。 */

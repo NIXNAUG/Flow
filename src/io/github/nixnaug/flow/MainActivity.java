@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.app.UiModeManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -11,8 +12,10 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.net.VpnService;
@@ -50,7 +53,6 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import rikka.shizuku.Shizuku;
 
 /**
  * 界面是 assets/index.html，风格仿 FlClash。它每秒通过 Bridge 取一次状态。
@@ -60,7 +62,6 @@ public class MainActivity extends Activity {
     private static final String TAG = "Flow";
     private static final int ASK_VPN = 1;
     private static final int ASK_NOTE = 2;
-    private static final int ASK_SHIZUKU = 3;
     private static final int ASK_CAMERA = 4;
     private static final int ASK_PICTURE = 5;
     /** 安卓保留给应用内网页的域名，不会真的联网；用 https 地址相机才可用。 */
@@ -77,7 +78,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> chosen;
     /** 正在等的授权通过后，还要打开热点。 */
     private boolean withHotspot;
-    private boolean hotspotNext;
+    /** 正在运行时打开虚拟网卡，等 VPN 授权。 */
+    private boolean withTun;
 
     private volatile String via = "";
     private volatile long viaAt;
@@ -91,7 +93,6 @@ public class MainActivity extends Activity {
         // 调试包可以在电脑的 chrome://inspect 里看这个页面。
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.page));
         web.setVerticalScrollBarEnabled(false);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -136,12 +137,10 @@ public class MainActivity extends Activity {
                 return insets;
             }
         });
-        root.setBackgroundColor(getColor(R.color.page));
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        fullScreen();
-        Shizuku.addRequestPermissionResultListener(granted, ui);
+        look();
         Helper.wake(this);
         io.execute(new Runnable() {
             @Override public void run() {
@@ -179,6 +178,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
+        // 回到 App 时，隔得久了就重测，列表和实际用的都是新的。
+        if (ProxyService.running && !Pairing.busy && System.currentTimeMillis() - Pairing.tested > 120000) send(ProxyService.TEST);
     }
 
     @Override protected void onPause() {
@@ -187,7 +188,6 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(granted);
         io.shutdown();
         ((ViewGroup) web.getParent()).removeView(web);
         web.destroy();
@@ -216,7 +216,7 @@ public class MainActivity extends Activity {
     /** 主线程调用。hotspot：连上后接着打开手机热点。 */
     private void begin(boolean hotspot) {
         withHotspot = hotspot;
-        Intent consent = VpnService.prepare(this);
+        Intent consent = prefs.tun() ? VpnService.prepare(this) : null;
         if (consent == null) launch();
         else startActivityForResult(consent, ASK_VPN);
     }
@@ -241,6 +241,53 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 虚拟网卡开关。打开要有 VPN 授权；运行中马上生效。 */
+    private void turnTun(boolean on) {
+        Intent consent = on && ProxyService.running ? VpnService.prepare(this) : null;
+        if (consent != null) {
+            withTun = true;
+            startActivityForResult(consent, ASK_VPN);
+            return;
+        }
+        prefs.put("tun", on);
+        if (ProxyService.running) ProxyService.send(this, ProxyService.RELOAD);
+    }
+
+    // ---------- 深色和浅色 ----------
+
+    private boolean night() {
+        String theme = prefs.theme();
+        if (!theme.isEmpty()) return theme.equals("dark");
+        return (Resources.getSystem().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** 系统栏图标和底色跟着换，再告诉网页。 */
+    private void look() {
+        Configuration mode = new Configuration(getResources().getConfiguration());
+        mode.uiMode = mode.uiMode & ~Configuration.UI_MODE_NIGHT_MASK
+                | (night() ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+        int page = createConfigurationContext(mode).getColor(R.color.page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
+        ((View) web.getParent()).setBackgroundColor(page);
+        web.setBackgroundColor(page);
+        fullScreen();
+        web.evaluateJavascript("typeof look==='function'&&look(" + night() + ")", null);
+    }
+
+    @Override public void onConfigurationChanged(Configuration changed) {
+        super.onConfigurationChanged(changed);
+        look();
+    }
+
+    /** 安卓 12 以上把选择告诉系统，启动画面也跟着变。 */
+    private void tellSystem() {
+        if (Build.VERSION.SDK_INT < 31) return;
+        String theme = prefs.theme();
+        ((UiModeManager) getSystemService(UI_MODE_SERVICE)).setApplicationNightMode(theme.equals("dark")
+                ? UiModeManager.MODE_NIGHT_YES : theme.equals("light") ? UiModeManager.MODE_NIGHT_NO : UiModeManager.MODE_NIGHT_AUTO);
+    }
+
     // ---------- 铺满全屏 ----------
 
     /** 背景要一直铺到状态栏和导航条下面。 */
@@ -253,9 +300,8 @@ public class MainActivity extends Activity {
         View decor = window.getDecorView();
         int flags = decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int dark = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        flags = night() ? flags & ~dark : flags | dark;
         decor.setSystemUiVisibility(flags);
     }
 
@@ -288,7 +334,8 @@ public class MainActivity extends Activity {
 
     /** 只提供包里的两个文件，其他地址一律 404，网页因此没有任何联网能力。 */
     private WebResourceResponse local(Uri url) {
-        String name = url.toString().equals(PAGE + "index.html") ? "index.html"
+        // 问号后面只是告诉网页先打开哪一页。
+        String name = url.toString().equals(PAGE + "index.html") || url.toString().equals(PAGE + "index.html?settings") ? "index.html"
                 : url.toString().equals(PAGE + "jsqr.js") ? "jsqr.js" : null;
         try {
             if (name != null) {
@@ -336,19 +383,14 @@ public class MainActivity extends Activity {
         }
         if (request != ASK_VPN) return;
         // 没有 VPN 授权，手机流量就拦不住，做不到全部走代理，所以不连接。
+        if (withTun) {
+            withTun = false;
+            if (result == RESULT_OK) turnTun(true);
+            return;
+        }
         if (result == RESULT_OK) launch();
         else toast(Lang.t("没有连接：要允许 VPN，手机的流量才能全部走代理", "Not connected: VPN permission is required to route device traffic"));
     }
-
-    private final Shizuku.OnRequestPermissionResultListener granted = new Shizuku.OnRequestPermissionResultListener() {
-        @Override public void onRequestPermissionResult(int request, int result) {
-            if (request != ASK_SHIZUKU) return;
-            boolean hotspot = hotspotNext && result == 0;
-            hotspotNext = false;
-            if (hotspot) turnHotspot(true);
-            else if (result == 0 && ProxyService.running) send(ProxyService.RELOAD);
-        }
-    };
 
     private void send(final String action) {
         ui.post(new Runnable() {
@@ -388,7 +430,6 @@ public class MainActivity extends Activity {
             openHotspotSettings();
         } else {
             // 没有助手时开热点，设备会直接用手机流量，所以先把它弄好。
-            hotspotNext = state == Share.DENIED;
             fixHelper();
         }
     }
@@ -409,25 +450,9 @@ public class MainActivity extends Activity {
 
     /** 卡片上的按钮：没设置过就开始设置，设置过就再启动一次。 */
     private void fixHelper() {
-        Intent manager = getPackageManager().getLaunchIntentForPackage(Share.SHIZUKU);
-        switch (Share.state(this)) {
-            case Share.SETUP:
-                setUp();
-                break;
-            case Share.STOPPED:
-                Helper.start(this);
-                break;
-            case Share.DENIED:
-                if (Shizuku.shouldShowRequestPermissionRationale()) {
-                    toast(Lang.t("之前选过「不再询问」，请在 Shizuku 的「已授权应用」里打开 Flow",
-                            "Permission was denied earlier. Enable Flow under Authorized applications in Shizuku"));
-                    if (manager != null) startActivity(manager);
-                } else {
-                    Shizuku.requestPermission(ASK_SHIZUKU);
-                }
-                break;
-            default:
-        }
+        int state = Share.state(this);
+        if (state == Share.SETUP) setUp();
+        else if (state == Share.STOPPED) Helper.start(this);
     }
 
     /** 新手机的一次性设置。缺什么就先带用户去哪里，弄好了再点一次。 */
@@ -550,17 +575,15 @@ public class MainActivity extends Activity {
                     .put("upTotal", total[0]).put("downTotal", total[1])
                     .put("chained", prefs.exit() != null).put("server", exitLabel())
                     .put("exitType", exitType())
-                    .put("phoneOn", ProxyService.phoneOn)
-                    .put("updating", !Profiles.updating.isEmpty())
+                    .put("phoneOn", ProxyService.phoneOn).put("tun", prefs.tun()).put("port", ChainConfig.PORT)
+                    .put("theme", prefs.theme()).put("langSet", prefs.lang())
                     .put("ver", version()).put("newVer", Updater.latest).put("newNotes", Updater.notes)
                     .put("newLater", prefs.updateLater()).put("loading", Updater.progress).put("autoUpdate", prefs.autoUpdate())
                     .put("lang", Lang.zh() ? "zh" : "en");
             JSONObject profile = Profiles.current(MainActivity.this);
             if (profile != null) {
-                s.put("profile", profile.optString("name")).put("profileId", profile.optString("id")).put("profileAt", profile.optLong("at"))
-                        .put("remote", !profile.optString("url").isEmpty())
-                        .put("used", profile.optLong("used")).put("total", profile.optLong("total"))
-                        .put("expire", profile.optLong("expire"));
+                s.put("profile", profile.optString("name")).put("profileId", profile.optString("id"))
+                        .put("used", profile.optLong("used")).put("total", profile.optLong("total"));
             }
             putHotspot(s, on);
             return s.toString();
@@ -575,7 +598,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String form() throws JSONException {
-            return new JSONObject().put("style", prefs.style()).put("exit", exitForm())
+            return new JSONObject().put("style", prefs.style()).put("exit", exitForm()).put("night", night())
                     .put("lang", Lang.zh() ? "zh" : "en").toString();
         }
 
@@ -845,6 +868,38 @@ public class MainActivity extends Activity {
             });
         }
 
+        // ---------- 设置 ----------
+
+        @JavascriptInterface public void theme(String value) {
+            prefs.put("theme", value);
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    tellSystem();
+                    look();
+                }
+            });
+        }
+
+        /** 网页上的字大多是写死的，换语言就整页重新打开，仍停在设置页。 */
+        @JavascriptInterface public void lang(String value) {
+            prefs.put("lang", value);
+            Lang.choice = value;
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    web.loadUrl(PAGE + "index.html?settings");
+                    if (ProxyService.running) ProxyService.send(MainActivity.this, ProxyService.NOTE);
+                }
+            });
+        }
+
+        @JavascriptInterface public void tun(final boolean on) {
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    turnTun(on);
+                }
+            });
+        }
+
         // ---------- 更新 ----------
 
         @JavascriptInterface public void checkUpdate() {
@@ -948,7 +1003,7 @@ public class MainActivity extends Activity {
 
     private void refreshVia() {
         long now = SystemClock.elapsedRealtime();
-        if (now - viaAt < 4000 || io.isShutdown()) return;
+        if (now - viaAt < 1500 || io.isShutdown()) return;
         viaAt = now;
         io.execute(new Runnable() {
             @Override public void run() {
@@ -968,70 +1023,65 @@ public class MainActivity extends Activity {
         boolean open = !hot.isEmpty(), ready = on && Share.prepared, manual = false;
         int wish = Share.wish, state = ready ? Share.READY : Share.state(this);
         if (!on && !open) Share.problem = "";
+        // 打开热点的过程只用这几句，都短，不会突然变成两行。
+        String waiting = Lang.t("等待热点启动", "Starting hotspot"), checking = Lang.t("检查 IP", "Checking IP"),
+                idle = Lang.t("点开关打开", "Tap to turn on"), loose = Lang.t("热点开着，没走代理", "On, not proxied");
         if (wish == Share.CLOSING) {
             line = Lang.t("正在关闭", "Turning off");
         } else if (mode.isEmpty()) {
-            line = open ? Lang.t("热点开着，但没走代理", "Hotspot is on, not routed via proxy") : Lang.t("让别的设备也走代理", "Share proxy with connected devices");
+            line = open ? loose : Lang.t("让别的设备也走代理", "Share with other devices");
         } else if (mode.equals("manual")) {
             manual = on && open;
-            line = manual ? Lang.t("设备填 HTTP 代理后生效", "Set HTTP proxy on client devices")
-                    : on ? Lang.t("代理已开，再打开系统热点", "Proxy on. Turn on system hotspot")
-                    : open ? Lang.t("热点开着，但没走代理", "Hotspot is on, not routed via proxy")
+            line = manual ? Lang.t("设备填代理后生效", "Set proxy on devices")
+                    : on ? Lang.t("再打开系统热点", "Turn on system hotspot")
+                    : open ? loose
                     : Lang.t("手动填代理", "Manual HTTP proxy");
             if (manual) {
                 warn = Lang.t("没填代理的设备会直接用手机的网络", "Devices without proxy settings will use the phone's direct network");
                 more = byHandHelp(hot);
             }
         } else if (wish == Share.OPENING && (state == Share.READY || state == Share.STOPPED)) {
-            line = Helper.starting ? Lang.t("正在启动热点助手", "Starting hotspot helper")
-                    : !on ? Lang.t("正在连接，连上就打开热点", "Connecting, will enable hotspot next")
-                    : open ? Lang.t("正在确认热点有没有走代理", "Verifying hotspot routing")
-                    : Lang.t("正在打开", "Turning on");
+            line = open ? checking : waiting;
         } else if (ready) {
-            line = Share.routed ? Lang.t("设备连上就走" + prefs.exitWord(), "Connected devices route via " + prefs.exitWord())
-                    : open ? Lang.t("正在确认热点有没有走代理", "Verifying hotspot routing")
-                    : Lang.t("已就绪，点开关打开", "Ready, toggle to turn on");
+            // 热点流量确认进了代理，而且查到了出口 IP，才算通过。
+            line = !open ? idle : !Share.routed || ProxyService.exitIp.isEmpty() ? checking
+                    : ProxyService.exitFailed ? Lang.t("已走代理，IP 没查到", "Routed, IP unknown")
+                    : Lang.t("通过 · ", "Connected · ") + ProxyService.exitIp;
             if (!Share.linked) warn = Lang.t("热点助手停了，要关热点得到系统设置里关", "Hotspot helper stopped. Turn off hotspot in system settings");
         } else {
             switch (state) {
                 case Share.UNSUPPORTED:
-                    line = Lang.t("这台手机只能用手动方式", "Only manual mode is supported here");
+                    line = Lang.t("只能用手动方式", "Manual mode only");
                     more = Lang.t("自动方式要安卓 13 以上。点右边的设置图标，换成手动。",
                             "Auto mode requires Android 13+. Tap the settings icon on the right to switch to Manual.");
                     break;
                 case Share.SETUP:
-                    line = SetupService.active ? Lang.t("正在设置，看通知", "Setting up, check notification") : Lang.t("先做完这几步，只用一次", "One-time setup required");
+                    line = SetupService.active ? Lang.t("正在设置，看通知", "See notification") : Lang.t("先设置一次", "One-time setup");
                     tool = steps(steps);
                     more = Lang.t("为什么要这样：安卓不让普通应用管热点，只能借「无线调试」启动一个热点助手，而无线调试要连着 Wi-Fi 才能打开。"
                             + "手机自己走代理不需要这些。\n设置好以后「USB 调试」会保持打开，热点助手靠它运行。\n嫌麻烦可以点右边的设置图标，换成手动。",
                             "Why this is needed: Android does not allow regular apps to route hotspot traffic, so Flow starts a local helper via Wireless debugging (which requires Wi-Fi to enable). "
                             + "Phone-only proxy does not need this.\nUSB debugging stays on so the helper keeps running.\nYou can switch to Manual mode via the settings icon.");
                     break;
-                case Share.DENIED:
-                    line = Lang.t("还差一步：授权", "One step left: grant permission");
-                    tool = Lang.t("授权使用 Shizuku", "Authorize Shizuku");
-                    break;
                 default:
-                    line = Helper.starting ? Lang.t("正在启动热点助手", "Starting hotspot helper")
-                            : on && state == Share.READY ? Lang.t("正在准备", "Preparing")
-                            : open ? Lang.t("热点开着，但没走代理", "Hotspot is on, not routed via proxy")
-                            : Lang.t("点一下打开", "Tap to turn on");
+                    // 助手在后台自己启动，用户没点开关就不用说。
+                    line = open ? on && Helper.starting ? checking : loose : idle;
                     if (!Helper.starting && !Helper.problem.isEmpty() && Share.problem.isEmpty()) {
                         warn = Helper.problem;
                         tool = Lang.t("再启动一次", "Try again");
                     }
             }
         }
-        if (!Share.problem.isEmpty()) warn = Share.problem;
+        // 还在打开的过程里，不弹别的字；真没打开时 wish 会先清掉。
+        if (wish == Share.OPENING) warn = "";
+        else if (!Share.problem.isEmpty()) warn = Share.problem;
         else if (on && open && !ready && mode.equals("auto") && wish == Share.NONE) {
             warn = Lang.t("连着热点的设备现在没走代理，点一下开关", "Hotspot devices are not routed via proxy yet. Tap the switch");
         }
         s.put("hotline", line).put("hot", warn).put("more", more).put("tool", tool).put("steps", steps)
                 .put("manual", manual).put("mode", mode)
                 .put("addr", manual ? (ProxyService.nameOn ? LocalName.NAME : hot.get(0).host()) + ":" + ChainConfig.PORT : "")
-                .put("routed", ready && Share.routed && Share.problem.isEmpty())
-                .put("wish", wish).put("can", state == Share.READY || state == Share.STOPPED)
-                .put("hotOn", on && Hotspot.wifi(hot));
+                .put("wish", wish).put("hotOn", on && Hotspot.wifi(hot));
     }
 
     private static String byHandHelp(List<Hotspot> hot) {

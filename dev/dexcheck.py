@@ -16,6 +16,6 @@ for cl,n,p in refs:
     if cl.startswith('['): continue
     if cl in defs:
         k=n+p
-        if k not in defs[cl] and not cl.startswith(('Lio/github/nixnaug/flow/','Lrikka/','Lmoe/')): miss.append((cl,n,p))
+        if k not in defs[cl] and not cl.startswith('Lio/github/nixnaug/flow/'): miss.append((cl,n,p))
     elif cl[1:-1] not in jar: miss.append((cl,n,p))
 print('unresolved:'); [print(' ',m) for m in sorted(miss)]

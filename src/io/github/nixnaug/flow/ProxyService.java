@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import com.follow.clash.core.mobile.Mobile;
@@ -48,6 +49,8 @@ public class ProxyService extends VpnService {
     /** 打开手机热点，没连接时先连接。 */
     static final String HOTSPOT_ON = "io.github.nixnaug.flow.HOTSPOT_ON";
     static final String HOTSPOT_OFF = "io.github.nixnaug.flow.HOTSPOT_OFF";
+    /** 换了语言，通知跟着换。 */
+    static final String NOTE = "io.github.nixnaug.flow.NOTE";
 
     private static final String TAG = "Flow";
     private static final String CHANNEL = "running";
@@ -55,6 +58,7 @@ public class ProxyService extends VpnService {
     private static final long SCAN_MILLIS = 4000;
     private static final long CONFIRM_MILLIS = 800;
     private static final long RETRY_MILLIS = 20000;
+    private static final long FRESH_MILLIS = 300000;
     private static final long RETRY_MAX_MILLIS = 300000;
 
     // 给界面看的状态。
@@ -90,7 +94,8 @@ public class ProxyService extends VpnService {
 
     static void send(Context c, String action) {
         Intent intent = new Intent(c, ProxyService.class).setAction(action);
-        boolean light = STOP.equals(action) || TEST.equals(action) || TEST_ONE.equals(action) || SELECT.equals(action) || HOTSPOT_OFF.equals(action);
+        boolean light = STOP.equals(action) || TEST.equals(action) || TEST_ONE.equals(action) || SELECT.equals(action) || HOTSPOT_OFF.equals(action)
+                || NOTE.equals(action);
         if (light) c.startService(intent);
         else c.startForegroundService(intent);
     }
@@ -121,6 +126,15 @@ public class ProxyService extends VpnService {
                 }
             });
             return START_NOT_STICKY;
+        }
+        if (NOTE.equals(action)) {
+            worker.post(new Runnable() {
+                @Override public void run() {
+                    if (running) note();
+                    else if (!retrying) stopSelf(startId);
+                }
+            });
+            return running || starting ? START_STICKY : START_NOT_STICKY;
         }
         // 在主线程按先后顺序设置：紧跟着的「停止」一定能取消这一次。
         Pairing.cancelled = false;
@@ -231,6 +245,7 @@ public class ProxyService extends VpnService {
             watch();
             share.start();
             note();
+            worker.postDelayed(freshen, FRESH_MILLIS / 5);
             return true;
         } catch (Throwable e) {
             Log.w(TAG, "start", e);
@@ -355,6 +370,17 @@ public class ProxyService extends VpnService {
         }
     };
 
+    /** 打开 App 时，以及亮屏期间隔一阵子：重测一遍，一直用最低的。熄屏时系统会限制网络，测出来不准，所以不测。 */
+    private final Runnable freshen = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            worker.removeCallbacks(freshen);
+            worker.postDelayed(freshen, FRESH_MILLIS / 5);
+            boolean awake = ((PowerManager) getSystemService(POWER_SERVICE)).isInteractive();
+            if (awake && !broken && Share.wish == Share.NONE && System.currentTimeMillis() - Pairing.tested > FRESH_MILLIS) test();
+        }
+    };
+
     /** 设置改了：重新生成配置，并补上没生效的部分。 */
     private boolean reload() {
         problem = "";
@@ -377,6 +403,7 @@ public class ProxyService extends VpnService {
         unwatch();
         closeName();
         worker.removeCallbacks(retest);
+        worker.removeCallbacks(freshen);
         // 顺序不能反：热点先关掉、出口先撤掉，再停核心。
         share.stop();
         idle();
@@ -477,7 +504,11 @@ public class ProxyService extends VpnService {
             if (name.equals(prefs.node())) pick = Pairing.target(name);
         }
         applied = true;
-        apply(built, new JSONObject().put(ChainConfig.EXIT, pick));
+        JSONObject selected = new JSONObject().put(ChainConfig.EXIT, pick);
+        // 重新下发后核心会忘掉测过的延时，把列表里最低的那个一起告诉它。
+        Pairing.Pair lowest = Pairing.best();
+        if (lowest != null) selected.put(ChainConfig.AUTO, Pairing.target(lowest.name));
+        apply(built, selected);
     }
 
     private void apply(JSONObject config, JSONObject selected) throws Exception {
@@ -526,6 +557,10 @@ public class ProxyService extends VpnService {
     // ---------- 本机代理 ----------
 
     private void startPhone() {
+        if (!prefs.tun()) {
+            if (phoneOn) stopPhone();
+            return;
+        }
         if (phoneOn) return;
         try {
             if (VpnService.prepare(this) != null) {
@@ -743,8 +778,9 @@ public class ProxyService extends VpnService {
         String host = nameOn ? LocalName.NAME : (hotspots.isEmpty() ? "" : hotspots.get(0).host());
         String text = !running ? (retrying && !starting ? Lang.t("没连上，稍后再试", "Not connected, retrying later") : Lang.t("正在测延时", "Testing latency"))
                 : broken ? Lang.t("链路中断，正在挡住流量", "Connection dropped, blocking traffic")
-                : hotspots.isEmpty() ? (phoneOn ? Lang.t("手机流量全部走" + exit, "All device traffic via " + exit) : Lang.t("手机本机没有走" + exit, "Device traffic not routed via " + exit))
-                : Share.routed ? Lang.t("手机和热点设备全部走" + exit, "Device & hotspot traffic via " + exit)
+                : hotspots.isEmpty() ? (!prefs.tun() ? Lang.t("虚拟网卡已关，本机代理 127.0.0.1:", "Virtual adapter off. Local proxy 127.0.0.1:") + ChainConfig.PORT : phoneOn ? Lang.t("手机流量全部走" + exit, "All device traffic via " + exit) : Lang.t("手机本机没有走" + exit, "Device traffic not routed via " + exit))
+                : Share.routed ? (prefs.tun() ? Lang.t("手机和热点设备全部走" + exit, "Device & hotspot traffic via " + exit)
+                        : Lang.t("热点设备全部走" + exit, "Hotspot traffic via " + exit))
                 : !Share.problem.isEmpty() ? Share.problem
                 : (prefs.hotspotMode().equals("manual")
                         ? Lang.t("热点设备填代理 ", "Set hotspot HTTP proxy ")

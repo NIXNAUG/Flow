@@ -1,3 +1,3 @@
 package io.github.nixnaug.flow; import java.util.*; import android.os.*;
-public interface IHotspotShell { void destroy(); ParcelFileDescriptor open(String c,IBinder b); String name(); String upstream(); String restart(int[] t); void close(int[] t); void stop(int[] t); String start(int t); void relaunch();
+public interface IHotspotShell { ParcelFileDescriptor open(String c,IBinder b); String name(); String upstream(); String restart(int[] t); void close(int[] t); void stop(int[] t); String start(int t); void relaunch();
  abstract class Stub extends Binder implements IHotspotShell { public static IHotspotShell asInterface(IBinder b){return (IHotspotShell)b;} } }

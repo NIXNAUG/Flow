@@ -2,11 +2,8 @@ package io.github.nixnaug.flow;
 
 import android.os.ParcelFileDescriptor;
 
-/** 以 shell 身份运行的一端，由自带的热点助手或 Shizuku 启动，见 HotspotShell。 */
+/** 以 shell 身份运行的一端，由热点助手启动，见 HotspotShell。 */
 interface IHotspotShell {
-    /** Shizuku 用固定编号通知旧版本退出。 */
-    void destroy() = 16777114;
-
     /**
      * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
      * 仍然有效时接着用它，返回 null。
@@ -31,6 +28,6 @@ interface IHotspotShell {
     /** 关掉这些类型的共享，然后撤掉出口网络。 */
     void close(in int[] types) = 5;
 
-    /** App 更新后，用新的安装包重新启动自己。只用于自带的热点助手。 */
+    /** App 更新后，用新的安装包重新启动自己。 */
     void relaunch() = 8;
 }

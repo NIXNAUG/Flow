@@ -1,10 +1,9 @@
-﻿# 在 Windows 上测热点逻辑，用假的安卓系统服务。在项目目录里运行：powershell -ExecutionPolicy Bypass -File dev\hotspot-sim\run.ps1 Sim3
-param([string]$Which = 'Sim3')
+﻿# 在 Windows 上测热点逻辑，用假的安卓系统服务。在项目目录里运行：powershell -ExecutionPolicy Bypass -File dev\hotspot-sim\run.ps1
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path "$PSScriptRoot\..\..").Path; $o = "$root\build\sim-$Which"; $u = New-Object Text.UTF8Encoding $false
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path; $o = "$root\build\sim"; $u = New-Object Text.UTF8Encoding $false
 if (Test-Path $o) { Remove-Item $o -Recurse -Force }
 New-Item -ItemType Directory -Force "$o\src", "$o\cls" | Out-Null
-foreach ($d in 'android', 'io', 'rikka') { Copy-Item "$PSScriptRoot\$d" "$o\src" -Recurse }
+foreach ($d in 'android', 'io') { Copy-Item "$PSScriptRoot\$d" "$o\src" -Recurse }
 Copy-Item "$root\src\io\github\nixnaug\flow\Share.java" "$o\src\io\github\nixnaug\flow"
 Copy-Item "$root\src\io\github\nixnaug\flow\Lang.java" "$o\src\io\github\nixnaug\flow"
 $j = "$o\".Replace('\', '\\')
@@ -15,5 +14,5 @@ $y = "$o\src\android\net\Sys.java"
 [IO.File]::WriteAllText("$o\dumpsys.cmd", "@type `"$o\tether`"", $u)
 & javac -encoding UTF-8 -nowarn -d "$o\cls" (Get-ChildItem "$o\src" -Recurse -Filter *.java | ForEach-Object FullName)
 if ($LASTEXITCODE) { exit 1 }
-& java '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' -cp "$o\cls" "io.github.nixnaug.flow.$Which"
+& java '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' -cp "$o\cls" "io.github.nixnaug.flow.Sim"
 exit $LASTEXITCODE

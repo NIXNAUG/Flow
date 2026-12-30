@@ -1,15 +1,206 @@
-package io.github.nixnaug.flow; import java.util.*; import android.net.*; import android.os.*; import rikka.shizuku.Shizuku;
-public class Sim { static List<Hotspot> hs=new ArrayList<>(); static int cfg; static Share mk(Handler h,String who){ Share[] s=new Share[1]; s[0]=new Share(new android.content.Context(),h,new Share.Host(){ public boolean reconfigure(){cfg++; return true;} public List<Hotspot> hotspots(){ return Sys.hotspot?List.of(new Hotspot()):List.of(); } public void changed(){} public void rescan(){} }); return s[0]; }
- static void on(Handler h,Runnable r) throws Exception { var l=new java.util.concurrent.CountDownLatch(1); h.post(()->{try{r.run();}finally{l.countDown();}}); l.await(); }
- static void st(String t,Share s){ System.out.printf("  %-26s prepared=%s routed=%s fd=%s 出口=%s 热点=%s 下发=%d 请求=%d 问题=%s%n",t,Share.prepared,Share.routed,s.fd()>0,Sys.upstream,Sys.hotspot,cfg,ConnectivityManager.holds.size(),Share.problem); }
- static void z(double s) throws Exception { Thread.sleep((long)(s*1000)); }
- public static void main(String[] a) throws Exception { Sys.off(); Handler h=new Handler(null);
-  System.out.println("1 先启动、后开热点"); Share s=mk(h,"A"); final Share s1=s; on(h,s1::start); z(.3); st("Shizuku 没开",s); Shizuku.start(); z(.6); st("Shizuku 启动后",s); Sys.on(); on(h,s1::hotspotChanged); z(.5); st("用户开热点",s);
-  System.out.println("2 用户反复开关热点"); Sys.off(); on(h,s1::hotspotChanged); z(.3); st("关",s); Sys.on(); on(h,s1::hotspotChanged); z(.4); st("再开",s);
-  var f=Share.class.getDeclaredField("token"); f.setAccessible(true); Shizuku.tok=(android.os.Binder)f.get(s); System.out.println("3 Shizuku 中途停掉再启动"); Shizuku.kill(); z(.3); st("停掉",s); Shizuku.start(); z(.6); st("恢复",s);
-  System.out.println("4 停止代理"); on(h,s1::stop); z(.3); st("停止后",s); System.out.println("     prefer="+Sys.prefer+" 网络="+Sys.nets.size()+" shell端fd="+android.os.ParcelFileDescriptor.open.size());
-  System.out.println("5 热点已经开着才启动"); Sys.on(); on(h,s1::start); z(4.5); st("启动后",s);
-  System.out.println("6 App 崩溃后 1 分钟内重启"); int before=cfg; Share.prepared=Share.routed=false; ((android.os.Binder)f.get(s)).die(); String up=Sys.upstream; z(.5); System.out.println("     崩溃期间出口仍是 "+Sys.upstream+"（不漏）"); Handler h2=new Handler(null); final Share s2=mk(h2,"B"); on(h2,s2::start); z(.6); st("重启后",s2); System.out.println("     沿用同一网络="+up.equals(Sys.upstream)); z(3); st("过了超时时间",s2);
-  System.out.println("7 App 崩溃后再没回来"); ((android.os.Binder)f.get(s2)).die(); z(5.5); System.out.println("     热点="+Sys.hotspot+" prefer="+Sys.prefer+" 网络="+Sys.nets.size());
-  System.out.println("8 系统不让程序开热点"); Shizuku.svc=null; Share.prepared=Share.routed=false; ConnectivityManager.holds.clear(); Sys.refuseStart=true; Sys.on(); Handler h3=new Handler(null); final Share s3=mk(h3,"C"); on(h3,s3::start); z(4.5); st("启动后",s3); Sys.on(); on(h3,s3::hotspotChanged); z(.5); st("用户手动开热点",s3); on(h3,s3::stop);
-  System.out.println("10 机型不认测试网络，热点始终走手机流量"); Sys.refuseStart=false; Sys.broken=true; Shizuku.svc=null; Handler h4=new Handler(null); final Share s4=mk(h4,"D"); Sys.on(); on(h4,s4::start); z(16); st("最后",s4); System.out.println("9 没授权"); Shizuku.granted=false; System.out.println("     state="+Share.state(new android.content.Context())+" (1=SETUP，不再提示授权 Shizuku)"); System.exit(0); } }
+package io.github.nixnaug.flow;
+
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Sys;
+import android.os.Binder;
+import android.os.Handler;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+
+/** 热点逻辑：真的 Share 和 HotspotShell，配上假的系统。每一项直接判断对错。 */
+public class Sim {
+    static List<Hotspot> seen = List.of();
+    static boolean usb;
+    static Handler h;
+    static Share s;
+    /** 第几个 App 进程。崩溃的那个留在内存里，什么都看不到、也什么都不做。 */
+    static int process;
+    static int bad;
+
+    // ---------- 工具 ----------
+
+    static void ok(String what, boolean good) {
+        System.out.println((good ? "  ok   " : "  FAIL ") + what + (good ? "" : "   开关=" + Share.wish + " 备好=" + Share.prepared
+                + " 走代理=" + Share.routed + " 系统热点=" + Sys.hotspot + " 出口=" + Sys.upstream + " 连着=" + Share.linked + " 提示=" + Share.problem));
+        if (!good) bad++;
+    }
+
+    static void z(double seconds) throws Exception {
+        Thread.sleep((long) (seconds * 1000));
+    }
+
+    static void on(Handler h, Runnable r) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        h.post(() -> { try { r.run(); } finally { done.countDown(); } });
+        done.await();
+    }
+
+    static List<Hotspot> now() {
+        List<Hotspot> l = new ArrayList<>();
+        if (usb) l.add(new Hotspot("rndis0"));
+        if (Sys.hotspot) l.add(new Hotspot());
+        return l;
+    }
+
+    /** 新的 App 进程：系统和热点助手保持原样。 */
+    static void app() {
+        Share.prepared = Share.routed = Share.linked = false;
+        Share.problem = "";
+        Share.wish = Share.NONE;
+        ConnectivityManager.holds.clear();
+        h = new Handler(null);
+        int mine = ++process;
+        s = new Share(new Context(), h, new Share.Host() {
+            public boolean reconfigure() { return true; }
+            public List<Hotspot> hotspots() { return mine == process ? seen : List.of(); }
+            public void changed() { }
+            public void rescan() { }
+        });
+        Share me = s;
+        Thread watch = new Thread(() -> {
+            while (mine == process) {
+                try {
+                    Thread.sleep(350);
+                    if (mine == process && now().size() != seen.size()) on(h, () -> { seen = now(); me.hotspotChanged(); });
+                } catch (Exception stop) {
+                    return;
+                }
+            }
+        });
+        watch.setDaemon(true);
+        watch.start();
+    }
+
+    static void fresh() {
+        Sys.broken = Sys.refuseStart = usb = false;
+        Sys.off();
+        seen = List.of();
+        Helper.shell = null;
+        Helper.starting = false;
+        Helper.problem = "";
+        Helper.paired = Helper.wifi = true;
+        Helper.starts = 0;
+        app();
+    }
+
+    static void crash() throws Exception {
+        java.lang.reflect.Field f = Share.class.getDeclaredField("token");
+        f.setAccessible(true);
+        process++;
+        ((Binder) f.get(s)).die();
+    }
+
+    static boolean through() {
+        return Sys.hotspot && Share.routed && Share.wish == Share.NONE && Sys.upstream.startsWith("testtun");
+    }
+
+    // ---------- 各种情况 ----------
+
+    public static void main(String[] a) throws Exception {
+        Handler.SPEED = .2;
+        Context c = new Context();
+
+        System.out.println("平常用");
+        fresh();
+        Helper.paired = false;
+        ok("没设置过", Share.state(c) == Share.SETUP);
+        Helper.paired = true;
+        ok("设置过、没运行", Share.state(c) == Share.STOPPED);
+        on(h, s::start); z(.8);
+        ok("连上代理后助手自己启动", Share.linked && Share.prepared && Helper.starts == 1 && Share.state(c) == Share.READY);
+        on(h, s::turnOn); z(2.5);
+        ok("点开热点，走代理", through());
+        on(h, s::turnOff); z(1.8);
+        ok("点关热点", !Sys.hotspot && Share.wish == Share.NONE);
+        Sys.on(); z(1.5);
+        ok("在系统里打开热点，也走代理", through());
+        Sys.off(); z(1); Sys.on(); z(1.5);
+        ok("在系统里关掉再开，还是走代理", through());
+        on(h, s::stop); z(.5);
+        ok("断开代理，热点一起关，助手留着", !Sys.hotspot && Helper.shell != null && !Share.prepared && Sys.nets.size() == 1 && !Sys.prefer);
+        z(.8);
+        on(h, () -> { Share.wish = Share.OPENING; s.start(); s.turnOn(); }); z(3);
+        ok("没连接时直接点开，沿用原来的助手", through() && Helper.starts == 1);
+        on(h, s::stop); z(1);
+        fresh();
+        Sys.on(); z(.5);
+        on(h, s::start); z(4);
+        ok("热点本来就开着，连上代理后改走代理", through());
+        on(h, s::stop); z(.5);
+        fresh();
+        on(h, () -> { Share.wish = Share.OPENING; s.start(); s.turnOn(); s.stop(); }); z(1.5);
+        ok("开到一半断开，不留下热点", !Sys.hotspot && Share.wish == Share.NONE);
+        fresh();
+        usb = true;
+        on(h, s::start); z(.9);
+        on(h, s::turnOn); z(2.5);
+        boolean opened = through();
+        on(h, s::turnOff); z(1.8);
+        ok("USB 共享开着，只开关 Wi-Fi 热点", opened && !Sys.hotspot && seen.size() == 1 && seen.get(0).name.equals("rndis0"));
+        on(h, s::stop); z(.5);
+
+        System.out.println("助手停了、启动不了");
+        fresh();
+        on(h, s::start); z(.6);
+        on(h, s::turnOn); z(2.5);
+        Helper.die(); z(.4);
+        ok("开着热点时助手停了：仍走代理", Sys.hotspot && Share.routed && !Share.linked);
+        on(h, s::stop); z(.4);
+        ok("此时断开：占住出口不漏，并提示去系统里关", Sys.hotspot && Sys.upstream.startsWith("testtun")
+                && (Share.problem.contains("系统设置") || Share.problem.contains("system settings")));
+        fresh();
+        Helper.wifi = false;
+        on(h, () -> { Share.wish = Share.OPENING; s.start(); s.turnOn(); }); z(1.5);
+        ok("启动不了：说明原因，不开热点", !Sys.hotspot && Share.wish == Share.NONE && Share.problem.contains("Wi-Fi"));
+        Helper.wifi = true;
+        on(h, s::turnOn); z(3.5);
+        ok("连上 Wi-Fi 后再点", through());
+        on(h, s::stop); z(1);
+        fresh();
+        on(h, s::start); z(.8);
+        Helper.die(); z(.4);
+        on(h, s::turnOn); z(3.5);
+        ok("热点没开时助手停了，点开会重新启动它", through() && Helper.starts >= 2);
+        on(h, s::stop); z(1);
+        fresh();
+        Helper.wifi = false;
+        on(h, s::start); z(1);
+        ok("没点热点时启动不了：不打扰", Share.problem.isEmpty());
+        Helper.wifi = true;
+        on(h, s::retry); z(1);
+        ok("换到 Wi-Fi 后自己接上", Share.linked && Share.prepared);
+        on(h, s::stop); z(.5);
+
+        System.out.println("App 崩溃");
+        fresh();
+        on(h, s::start); z(.6);
+        on(h, s::turnOn); z(2.5);
+        String up = Sys.upstream;
+        crash(); z(.3);
+        ok("崩溃期间不漏", up.startsWith("testtun") && up.equals(Sys.upstream));
+        app();
+        on(h, s::start); z(3);
+        ok("马上重启：接着用原来的网络", through() && up.equals(Sys.upstream));
+        crash(); z(4);
+        ok("一直没回来：热点关掉，系统恢复原样", !Sys.hotspot && !Sys.prefer && Sys.nets.size() == 1);
+
+        System.out.println("机型限制");
+        fresh();
+        on(h, s::start); z(.6);
+        Sys.refuseStart = true;
+        on(h, s::turnOn); z(1);
+        ok("系统不让开：说明原因", !Sys.hotspot && Share.wish == Share.NONE && !Share.problem.isEmpty());
+        Sys.refuseStart = false; Sys.on(); z(1.5);
+        ok("用户到系统里打开后照样走代理", through());
+        on(h, s::stop); z(.5);
+        fresh();
+        Sys.broken = true;
+        on(h, () -> { s.start(); s.turnOn(); }); z(12);
+        ok("不支持的机型：不谎报走代理，说明原因", !Share.routed && Share.wish == Share.NONE && !Share.problem.isEmpty());
+
+        System.out.println(bad == 0 ? "全部通过" : bad + " 项不对");
+        System.exit(bad == 0 ? 0 : 1);
+    }
+}

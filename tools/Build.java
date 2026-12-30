@@ -52,7 +52,6 @@ public class Build {
         // Java
         javac(platform, null, B.resolve("stub"), sources("stubs"));
         List<Path> java = sources("src");
-        java.addAll(sources("third"));
         java.addAll(sources("gen"));
         java.addAll(sources("build/gen"));
         javac(platform, B.resolve("stub"), B.resolve("cls"), java);
@@ -146,11 +145,6 @@ public class Build {
     /** 改了 .aidl 才需要重新生成，结果放在 gen/ 里。 */
     static void aidl() throws Exception {
         String preprocessed = "-pframework.aidl";
-        try (Stream<Path> all = Files.walk(Paths.get("third/shizuku/aidl"))) {
-            for (Path p : all.filter(f -> f.toString().endsWith(".aidl")).collect(Collectors.toList())) {
-                run(tool("aidl"), preprocessed, "-I" + Paths.get("third/shizuku/aidl"), "-ogen", p.toString());
-            }
-        }
         run(tool("aidl"), preprocessed, "-Iaidl", "-ogen", Paths.get("aidl/io/github/nixnaug/flow/IHotspotShell.aidl").toString());
     }
 

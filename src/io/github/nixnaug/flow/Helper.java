@@ -23,7 +23,7 @@ import java.security.GeneralSecurityException;
 import javax.net.ssl.SSLSocket;
 
 /**
- * 热点助手：自带的、代替 Shizuku 的那部分。用手机自己的「无线调试」启动一个 shell 进程（ShellMain），
+ * 热点助手。用手机自己的「无线调试」启动一个 shell 进程（ShellMain），
  * 由它替 App 开关热点。每台手机配对一次；以后重启手机，连着 Wi-Fi 时可以自己再启动。
  */
 final class Helper {

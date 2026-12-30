@@ -1,15 +1,15 @@
 ﻿$root=Split-Path (Split-Path $PSScriptRoot); $w="$root\build\ui"; New-Item -ItemType Directory -Force $w | Out-Null; $edge='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 $html=[IO.File]::ReadAllText("$root\assets\index.html",[Text.Encoding]::UTF8)
 $pre=@"
-<script>window.buzzes=0;window.st={phase:'stopped',problem:'',broken:false,done:0,nodes:3,good:1,tested:true,busy:false,version:1,via:'',fixed:'',delay:0,ip:'',secs:0,up:0,down:0,upTotal:0,downTotal:0,server:'203.0.113.42:443',hotline:'',hot:'',tool:'',ver:'t',wish:0};
+<script>window.buzzes=0;window.st={phase:'stopped',problem:'',broken:false,done:0,nodes:3,good:1,tested:true,busy:false,version:1,via:'',fixed:'',delay:0,ip:'',secs:0,up:0,down:0,upTotal:0,downTotal:0,server:'203.0.113.42:443',hotline:'',hot:'',tool:'',ver:'t',wish:0,tun:true,theme:'',langSet:'',loading:-1};
 window.app={state:()=>JSON.stringify(st),pairs:()=>JSON.stringify([{n:'A',t:'ss',d:100},{n:'B',t:'ss',d:300}]),profiles:()=>'[]',form:()=>JSON.stringify({style:'{}',exit:{type:''}}),paste:()=>'',buzz:()=>{buzzes++}};window.calls=[];for(const k of ['toggle','pick','test','testOne','style','save','fix','copy','checkIp','hotspot','hotspotSettings','addProfile','syncProfile','useProfile'])app[k]=(...a)=>calls.push(k+':'+a.join());
 addEventListener('error',e=>console.log('PAGEERR '+e.message+' @'+e.lineno));
 addEventListener('load',async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms)),nav=document.getElementById('dock'),log=[],ev=(t,x,o={})=>nav.dispatchEvent(new PointerEvent(t,{pointerId:7,clientX:x,clientY:innerHeight-40,bubbles:true,button:0,...o}));
-const say=n=>log.push(n+' '+JSON.stringify(dock.state)+' page='+page+' buzz='+buzzes);await wait(400);const r=nav.getBoundingClientRect(),X=i=>r.left+5+(r.width-10)/3*(i+.5);
+const say=n=>log.push(n+' '+JSON.stringify(dock.state)+' page='+page+' buzz='+buzzes);await wait(400);const r=nav.getBoundingClientRect(),X=i=>r.left+5+(r.width-10)/PAGES.length*(i+.5);
 say('rest');ev('pointerdown',X(1));await wait(120);say('tap-held');ev('pointerup',X(1));await wait(900);say('tapped');
 ev('pointerdown',X(1));for(let i=0;i<=20;i++){ev('pointermove',X(1)+(X(2)-X(1))*i/20);await wait(12)}say('dragging');await wait(200);ev('pointerup',X(2));await wait(900);say('dropped');
-ev('pointerdown',X(2));for(let i=0;i<=15;i++){ev('pointermove',X(2)+i*12);await wait(12)}await wait(150);say('overdrag');ev('pointerup',X(2)+180);await wait(1000);say('settled');
-ev('pointerdown',X(2));for(let i=0;i<=6;i++){ev('pointermove',X(2)-i*14);await wait(9)}ev('pointerup',X(2)-84);await wait(900);say('flick-left');
+ev('pointerdown',X(2));for(let i=0;i<=15;i++){ev('pointermove',X(2)+i*18);await wait(12)}await wait(150);say('overdrag');ev('pointerup',X(2)+270);await wait(1000);say('settled');
+ev('pointerdown',X(3));for(let i=0;i<=6;i++){ev('pointermove',X(3)-i*14);await wait(9)}ev('pointerup',X(3)-84);await wait(900);say('flick-left');
 ev('pointerdown',X(0));await wait(60);ev('pointercancel',X(0));await wait(900);say('cancelled');
 go('home');await wait(700);say('go-home');
 go('nodes');await wait(300);const row=document.querySelector('.pair'),pe=(t)=>row.dispatchEvent(new PointerEvent(t,{pointerId:9,clientX:90,clientY:300,bubbles:true}));row.click();st.fixed='A';tick();await wait(50);document.querySelector('.pair').click();document.querySelector('.pair button.ping').click();log.push('calls='+calls.filter(c=>/pick|testOne/.test(c)).join(' | '));

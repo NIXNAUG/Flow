@@ -16,8 +16,6 @@ import org.json.JSONObject;
 
 /** 对原版代理核心（libclash.so）的同步调用。不能在主线程用。 */
 final class Core {
-    /** 旧版用来分流国内网站的数据，现在不需要了。 */
-    private static final String[] OLD = {"GEOIP.metadb", "GEOSITE.dat"};
     private static boolean ready;
 
     private Core() {}
@@ -31,7 +29,6 @@ final class Core {
         if (ready) return;
         File home = home(c);
         if (!home.isDirectory() && !home.mkdirs()) throw new IOException(Lang.t("无法创建目录 ", "Cannot create directory ") + home);
-        for (String name : OLD) new File(home, name).delete();
         call("core.init", new JSONObject().put("home-dir", home.getPath()).put("version", Build.VERSION.SDK_INT), 30);
         ready = true;
     }

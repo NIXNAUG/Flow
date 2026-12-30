@@ -18,30 +18,11 @@ final class Profiles {
     private Profiles() {}
 
     static synchronized JSONArray list(Context c) {
-        Prefs prefs = new Prefs(c);
         try {
-            JSONArray saved = new JSONArray(prefs.profiles());
-            if (saved.length() == 0 && old(c).isFile()) return adopt(c, prefs);
-            return saved;
+            return new JSONArray(new Prefs(c).profiles());
         } catch (JSONException e) {
             return new JSONArray();
         }
-    }
-
-    /** 26.6 以前只有一份订阅，搬进列表里。 */
-    private static JSONArray adopt(Context c, Prefs prefs) throws JSONException {
-        String url = prefs.subUrl();
-        JSONObject first = new JSONObject().put("id", "1").put("name", title(url)).put("url", link(url) ? url : "")
-                .put("at", old(c).lastModified());
-        if (!old(c).renameTo(file(c, "1"))) return new JSONArray();
-        JSONArray all = new JSONArray().put(first);
-        prefs.put("profiles", all.toString());
-        prefs.put("profile", "1");
-        return all;
-    }
-
-    private static File old(Context c) {
-        return new File(Core.home(c), "nodes.json");
     }
 
     static File file(Context c, String id) {

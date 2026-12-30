@@ -1,25 +1,17 @@
 /*
  * This file is auto-generated.  DO NOT MODIFY.
- *
- * DO NOT CHECK THIS FILE INTO A CODE TREE (e.g. git, etc..).
- * ALWAYS GENERATE THIS FILE FROM UPDATED AIDL COMPILER
- * AS A BUILD INTERMEDIATE ONLY. THIS IS NOT SOURCE CODE.
  */
 package io.github.nixnaug.flow;
-/** 以 shell 身份运行的一端，由自带的热点助手或 Shizuku 启动，见 HotspotShell。 */
+/** 以 shell 身份运行的一端，由热点助手启动，见 HotspotShell。 */
 public interface IHotspotShell extends android.os.IInterface
 {
   /** Default implementation for IHotspotShell. */
   public static class Default implements io.github.nixnaug.flow.IHotspotShell
   {
-    /** Shizuku 用固定编号通知旧版本退出。 */
-    @Override public void destroy() throws android.os.RemoteException
-    {
-    }
     /**
-     * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
-     * 仍然有效时接着用它，返回 null。
-     */
+         * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
+         * 仍然有效时接着用它，返回 null。
+         */
     @Override public android.os.ParcelFileDescriptor open(java.lang.String current, android.os.IBinder client) throws android.os.RemoteException
     {
       return null;
@@ -52,7 +44,7 @@ public interface IHotspotShell extends android.os.IInterface
     @Override public void close(int[] types) throws android.os.RemoteException
     {
     }
-    /** App 更新后，用新的安装包重新启动自己。只用于自带的热点助手。 */
+    /** App 更新后，用新的安装包重新启动自己。 */
     @Override public void relaunch() throws android.os.RemoteException
     {
     }
@@ -64,8 +56,8 @@ public interface IHotspotShell extends android.os.IInterface
   /** Local-side IPC implementation stub class. */
   public static abstract class Stub extends android.os.Binder implements io.github.nixnaug.flow.IHotspotShell
   {
-    /** Construct the stub and attach it to the interface. */
-    @SuppressWarnings("this-escape")
+    private static final java.lang.String DESCRIPTOR = "io.github.nixnaug.flow.IHotspotShell";
+    /** Construct the stub at attach it to the interface. */
     public Stub()
     {
       this.attachInterface(this, DESCRIPTOR);
@@ -92,92 +84,97 @@ public interface IHotspotShell extends android.os.IInterface
     @Override public boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException
     {
       java.lang.String descriptor = DESCRIPTOR;
-      if (code >= android.os.IBinder.FIRST_CALL_TRANSACTION && code <= android.os.IBinder.LAST_CALL_TRANSACTION) {
-        data.enforceInterface(descriptor);
-      }
-      if (code == INTERFACE_TRANSACTION) {
-        reply.writeString(descriptor);
-        return true;
-      }
       switch (code)
       {
-        case TRANSACTION_destroy:
+        case INTERFACE_TRANSACTION:
         {
-          this.destroy();
-          reply.writeNoException();
-          break;
+          reply.writeString(descriptor);
+          return true;
         }
         case TRANSACTION_open:
         {
+          data.enforceInterface(descriptor);
           java.lang.String _arg0;
           _arg0 = data.readString();
           android.os.IBinder _arg1;
           _arg1 = data.readStrongBinder();
           android.os.ParcelFileDescriptor _result = this.open(_arg0, _arg1);
           reply.writeNoException();
-          _Parcel.writeTypedObject(reply, _result, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE);
-          break;
+          if ((_result!=null)) {
+            reply.writeInt(1);
+            _result.writeToParcel(reply, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE);
+          }
+          else {
+            reply.writeInt(0);
+          }
+          return true;
         }
         case TRANSACTION_name:
         {
+          data.enforceInterface(descriptor);
           java.lang.String _result = this.name();
           reply.writeNoException();
           reply.writeString(_result);
-          break;
+          return true;
         }
         case TRANSACTION_upstream:
         {
+          data.enforceInterface(descriptor);
           java.lang.String _result = this.upstream();
           reply.writeNoException();
           reply.writeString(_result);
-          break;
+          return true;
         }
         case TRANSACTION_restart:
         {
+          data.enforceInterface(descriptor);
           int[] _arg0;
           _arg0 = data.createIntArray();
           java.lang.String _result = this.restart(_arg0);
           reply.writeNoException();
           reply.writeString(_result);
-          break;
+          return true;
         }
         case TRANSACTION_start:
         {
+          data.enforceInterface(descriptor);
           int _arg0;
           _arg0 = data.readInt();
           java.lang.String _result = this.start(_arg0);
           reply.writeNoException();
           reply.writeString(_result);
-          break;
+          return true;
         }
         case TRANSACTION_stop:
         {
+          data.enforceInterface(descriptor);
           int[] _arg0;
           _arg0 = data.createIntArray();
           this.stop(_arg0);
           reply.writeNoException();
-          break;
+          return true;
         }
         case TRANSACTION_close:
         {
+          data.enforceInterface(descriptor);
           int[] _arg0;
           _arg0 = data.createIntArray();
           this.close(_arg0);
           reply.writeNoException();
-          break;
+          return true;
         }
         case TRANSACTION_relaunch:
         {
+          data.enforceInterface(descriptor);
           this.relaunch();
           reply.writeNoException();
-          break;
+          return true;
         }
         default:
         {
           return super.onTransact(code, data, reply, flags);
         }
       }
-      return true;
     }
     private static class Proxy implements io.github.nixnaug.flow.IHotspotShell
     {
@@ -194,25 +191,10 @@ public interface IHotspotShell extends android.os.IInterface
       {
         return DESCRIPTOR;
       }
-      /** Shizuku 用固定编号通知旧版本退出。 */
-      @Override public void destroy() throws android.os.RemoteException
-      {
-        android.os.Parcel _data = android.os.Parcel.obtain();
-        android.os.Parcel _reply = android.os.Parcel.obtain();
-        try {
-          _data.writeInterfaceToken(DESCRIPTOR);
-          boolean _status = mRemote.transact(Stub.TRANSACTION_destroy, _data, _reply, 0);
-          _reply.readException();
-        }
-        finally {
-          _reply.recycle();
-          _data.recycle();
-        }
-      }
       /**
-       * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
-       * 仍然有效时接着用它，返回 null。
-       */
+           * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
+           * 仍然有效时接着用它，返回 null。
+           */
       @Override public android.os.ParcelFileDescriptor open(java.lang.String current, android.os.IBinder client) throws android.os.RemoteException
       {
         android.os.Parcel _data = android.os.Parcel.obtain();
@@ -223,8 +205,16 @@ public interface IHotspotShell extends android.os.IInterface
           _data.writeString(current);
           _data.writeStrongBinder(client);
           boolean _status = mRemote.transact(Stub.TRANSACTION_open, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            return getDefaultImpl().open(current, client);
+          }
           _reply.readException();
-          _result = _Parcel.readTypedObject(_reply, android.os.ParcelFileDescriptor.CREATOR);
+          if ((0!=_reply.readInt())) {
+            _result = android.os.ParcelFileDescriptor.CREATOR.createFromParcel(_reply);
+          }
+          else {
+            _result = null;
+          }
         }
         finally {
           _reply.recycle();
@@ -241,6 +231,9 @@ public interface IHotspotShell extends android.os.IInterface
         try {
           _data.writeInterfaceToken(DESCRIPTOR);
           boolean _status = mRemote.transact(Stub.TRANSACTION_name, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            return getDefaultImpl().name();
+          }
           _reply.readException();
           _result = _reply.readString();
         }
@@ -259,6 +252,9 @@ public interface IHotspotShell extends android.os.IInterface
         try {
           _data.writeInterfaceToken(DESCRIPTOR);
           boolean _status = mRemote.transact(Stub.TRANSACTION_upstream, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            return getDefaultImpl().upstream();
+          }
           _reply.readException();
           _result = _reply.readString();
         }
@@ -278,6 +274,9 @@ public interface IHotspotShell extends android.os.IInterface
           _data.writeInterfaceToken(DESCRIPTOR);
           _data.writeIntArray(types);
           boolean _status = mRemote.transact(Stub.TRANSACTION_restart, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            return getDefaultImpl().restart(types);
+          }
           _reply.readException();
           _result = _reply.readString();
         }
@@ -297,6 +296,9 @@ public interface IHotspotShell extends android.os.IInterface
           _data.writeInterfaceToken(DESCRIPTOR);
           _data.writeInt(type);
           boolean _status = mRemote.transact(Stub.TRANSACTION_start, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            return getDefaultImpl().start(type);
+          }
           _reply.readException();
           _result = _reply.readString();
         }
@@ -315,6 +317,10 @@ public interface IHotspotShell extends android.os.IInterface
           _data.writeInterfaceToken(DESCRIPTOR);
           _data.writeIntArray(types);
           boolean _status = mRemote.transact(Stub.TRANSACTION_stop, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            getDefaultImpl().stop(types);
+            return;
+          }
           _reply.readException();
         }
         finally {
@@ -331,6 +337,10 @@ public interface IHotspotShell extends android.os.IInterface
           _data.writeInterfaceToken(DESCRIPTOR);
           _data.writeIntArray(types);
           boolean _status = mRemote.transact(Stub.TRANSACTION_close, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            getDefaultImpl().close(types);
+            return;
+          }
           _reply.readException();
         }
         finally {
@@ -338,7 +348,7 @@ public interface IHotspotShell extends android.os.IInterface
           _data.recycle();
         }
       }
-      /** App 更新后，用新的安装包重新启动自己。只用于自带的热点助手。 */
+      /** App 更新后，用新的安装包重新启动自己。 */
       @Override public void relaunch() throws android.os.RemoteException
       {
         android.os.Parcel _data = android.os.Parcel.obtain();
@@ -346,6 +356,10 @@ public interface IHotspotShell extends android.os.IInterface
         try {
           _data.writeInterfaceToken(DESCRIPTOR);
           boolean _status = mRemote.transact(Stub.TRANSACTION_relaunch, _data, _reply, 0);
+          if (!_status && getDefaultImpl() != null) {
+            getDefaultImpl().relaunch();
+            return;
+          }
           _reply.readException();
         }
         finally {
@@ -353,8 +367,8 @@ public interface IHotspotShell extends android.os.IInterface
           _data.recycle();
         }
       }
+      public static io.github.nixnaug.flow.IHotspotShell sDefaultImpl;
     }
-    static final int TRANSACTION_destroy = (android.os.IBinder.FIRST_CALL_TRANSACTION + 16777114);
     static final int TRANSACTION_open = (android.os.IBinder.FIRST_CALL_TRANSACTION + 1);
     static final int TRANSACTION_name = (android.os.IBinder.FIRST_CALL_TRANSACTION + 2);
     static final int TRANSACTION_upstream = (android.os.IBinder.FIRST_CALL_TRANSACTION + 3);
@@ -363,15 +377,21 @@ public interface IHotspotShell extends android.os.IInterface
     static final int TRANSACTION_stop = (android.os.IBinder.FIRST_CALL_TRANSACTION + 6);
     static final int TRANSACTION_close = (android.os.IBinder.FIRST_CALL_TRANSACTION + 5);
     static final int TRANSACTION_relaunch = (android.os.IBinder.FIRST_CALL_TRANSACTION + 8);
+    public static boolean setDefaultImpl(io.github.nixnaug.flow.IHotspotShell impl) {
+      if (Stub.Proxy.sDefaultImpl == null && impl != null) {
+        Stub.Proxy.sDefaultImpl = impl;
+        return true;
+      }
+      return false;
+    }
+    public static io.github.nixnaug.flow.IHotspotShell getDefaultImpl() {
+      return Stub.Proxy.sDefaultImpl;
+    }
   }
-  /** @hide */
-  public static final java.lang.String DESCRIPTOR = "io.github.nixnaug.flow.IHotspotShell";
-  /** Shizuku 用固定编号通知旧版本退出。 */
-  public void destroy() throws android.os.RemoteException;
   /**
-   * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
-   * 仍然有效时接着用它，返回 null。
-   */
+       * 准备好热点的出口网络，返回它的 TUN。current 是 App 手里还开着的网络名：
+       * 仍然有效时接着用它，返回 null。
+       */
   public android.os.ParcelFileDescriptor open(java.lang.String current, android.os.IBinder client) throws android.os.RemoteException;
   /** 出口网络的网卡名。 */
   public java.lang.String name() throws android.os.RemoteException;
@@ -385,27 +405,6 @@ public interface IHotspotShell extends android.os.IInterface
   public void stop(int[] types) throws android.os.RemoteException;
   /** 关掉这些类型的共享，然后撤掉出口网络。 */
   public void close(int[] types) throws android.os.RemoteException;
-  /** App 更新后，用新的安装包重新启动自己。只用于自带的热点助手。 */
+  /** App 更新后，用新的安装包重新启动自己。 */
   public void relaunch() throws android.os.RemoteException;
-  /** @hide */
-  static class _Parcel {
-    static private <T> T readTypedObject(
-        android.os.Parcel parcel,
-        android.os.Parcelable.Creator<T> c) {
-      if (parcel.readInt() != 0) {
-          return c.createFromParcel(parcel);
-      } else {
-          return null;
-      }
-    }
-    static private <T extends android.os.Parcelable> void writeTypedObject(
-        android.os.Parcel parcel, T value, int parcelableFlags) {
-      if (value != null) {
-        parcel.writeInt(1);
-        value.writeToParcel(parcel, parcelableFlags);
-      } else {
-        parcel.writeInt(0);
-      }
-    }
-  }
 }

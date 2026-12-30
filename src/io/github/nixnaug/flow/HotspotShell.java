@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 让热点设备不用设置代理的关键：运行在 shell 进程里（uid 2000），不需要 root。
- * 这个进程由自带的热点助手（ShellMain）或 Shizuku 启动，两边共用这一份代码。
+ * 这个进程由热点助手（ShellMain）启动。
  *
  * 安卓不让热点流量进 VPN，但系统自带一个测试用的开关：热点可以优先走「测试网络」。
  * shell 有权建测试网络、有权打开这个开关。于是建一张测试网络，热点流量就全部进入它的
@@ -58,20 +58,15 @@ public class HotspotShell extends IHotspotShell.Stub {
     /** 给哪个用户服务，ShellMain 填。 */
     int user;
 
-    /** ShellMain 和旧版 Shizuku 用无参构造。 */
-    public HotspotShell() throws Exception {
-        this(systemContext());
-    }
-
-    public HotspotShell(Context app) throws Exception {
-        context = shellContext(app);
+    HotspotShell() throws Exception {
+        context = shellContext(systemContext());
         connectivity = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         HandlerThread thread = new HandlerThread("hotspot-shell");
         thread.start();
         handler = new Handler(thread.getLooper());
     }
 
-    @Override public void destroy() {
+    void destroy() {
         try {
             // 热点还在用时被换掉（App 更新、授权被收回）：先关热点，不让设备改走手机流量。
             if (!name().isEmpty()) close(new int[] {0, 1, 2});
