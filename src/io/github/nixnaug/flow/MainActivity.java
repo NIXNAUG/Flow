@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
 
     private volatile String via = "";
     private volatile long viaAt;
+    private static final long IP_MILLIS = 300000;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle saved) {
@@ -94,6 +95,8 @@ public class MainActivity extends Activity {
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
         web.setVerticalScrollBarEnabled(false);
+        // 滑到头时系统会拉伸整个网页，底栏也会跟着动，所以关掉。
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setTextZoom(100);
@@ -336,7 +339,8 @@ public class MainActivity extends Activity {
     private WebResourceResponse local(Uri url) {
         // 问号后面只是告诉网页先打开哪一页。
         String name = url.toString().equals(PAGE + "index.html") || url.toString().equals(PAGE + "index.html?settings") ? "index.html"
-                : url.toString().equals(PAGE + "jsqr.js") ? "jsqr.js" : null;
+                : url.toString().equals(PAGE + "jsqr.js") ? "jsqr.js"
+                : url.toString().equals(PAGE + "flags.js") ? "flags.js" : null;
         try {
             if (name != null) {
                 return new WebResourceResponse(name.endsWith(".js") ? "text/javascript" : "text/html", "utf-8",
@@ -559,7 +563,11 @@ public class MainActivity extends Activity {
                     || (tested && !Pairing.busy && (fixedPair != null ? fixedPair.delay <= 0 : good == 0)));
             long[] speed = traffic(on ? Mobile.getTraffic(false) : null);
             long[] total = traffic(on ? Mobile.getTotalTraffic(false) : null);
-            if (on && !isBroken && ProxyService.exitIp.isEmpty() && !ProxyService.exitBusy) checkIp();
+            if (on && !isBroken && !ProxyService.exitBusy) {
+                if (ProxyService.exitIp.isEmpty()) lookUp(false);
+                // 只有界面开着时才会走到这里，后台不会去查。
+                else if (prefs.ipAuto() && SystemClock.elapsedRealtime() - ProxyService.exitAt > IP_MILLIS) lookUp(true);
+            }
             JSONObject s = new JSONObject()
                     .put("phase", on ? "running" : pairing ? "pairing" : "stopped")
                     .put("problem", ProxyService.problem)
@@ -570,6 +578,7 @@ public class MainActivity extends Activity {
                     .put("via", now).put("fixed", fixed)
                     .put("delay", current == null ? 0 : current.delay)
                     .put("ip", ProxyService.exitIp).put("ipBusy", ProxyService.exitBusy)
+                    .put("geo", ProxyService.exitGeo).put("ipAuto", prefs.ipAuto())
                     .put("secs", on ? (SystemClock.elapsedRealtime() - ProxyService.since) / 1000 : 0)
                     .put("up", speed[0]).put("down", speed[1])
                     .put("upTotal", total[0]).put("downTotal", total[1])
@@ -655,11 +664,19 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void checkIp() {
+            lookUp(false);
+        }
+
+        @JavascriptInterface public void ipAuto(boolean on) {
+            prefs.put("ipAuto", on);
+        }
+
+        private void lookUp(final boolean quiet) {
             if (ProxyService.exitBusy || !ProxyService.running || io.isShutdown()) return;
             ProxyService.exitBusy = true;
             io.execute(new Runnable() {
                 @Override public void run() {
-                    ProxyService.findExit();
+                    ProxyService.findExit(quiet);
                 }
             });
         }

@@ -62,6 +62,8 @@ final class Prefs {
     boolean paired() { return sp.getBoolean("paired", false); }
     /** 热点助手在本机等着被叫醒的端口。 */
     int helperPort() { return sp.getInt("helperPort", 0); }
+    /** 每 300 秒重新查一次出口 IP。 */
+    boolean ipAuto() { return sp.getBoolean("ipAuto", true); }
     /** 固定使用的机场节点，空串表示自动择优。 */
     String node() { return sp.getString("node", ""); }
 

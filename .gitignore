@@ -3,6 +3,7 @@ private.properties
 *.jks
 *.keystore
 *.apk
+*.exe
 *.idsig
 __pycache__/
 *.pyc

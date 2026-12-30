@@ -73,6 +73,10 @@ public class ProxyService extends VpnService {
     static volatile long since;
     static volatile String exitIp = "";
     static volatile boolean exitFailed;
+    /** 查到的归属信息，原样交给网页解析；没有就是空串。 */
+    static volatile String exitGeo = "";
+    /** 上次查完的时刻（elapsedRealtime）。 */
+    static volatile long exitAt;
     static volatile boolean exitBusy;
     static volatile String only = "";
 
@@ -239,6 +243,7 @@ public class ProxyService extends VpnService {
             running = true;
             since = SystemClock.elapsedRealtime();
             exitIp = "";
+            exitGeo = "";
             exitFailed = false;
             startPhone();
             serveName();
@@ -292,6 +297,7 @@ public class ProxyService extends VpnService {
                     worker.removeCallbacks(retest);
                     if (wasBroken && (exitIp.isEmpty() || exitFailed)) {
                         exitIp = "";
+                        exitGeo = "";
                         exitFailed = false;
                     }
                 } else {
@@ -337,6 +343,7 @@ public class ProxyService extends VpnService {
                             worker.removeCallbacks(retest);
                             if (wasBroken && (exitIp.isEmpty() || exitFailed)) {
                                 exitIp = "";
+                                exitGeo = "";
                                 exitFailed = false;
                             }
                         } else {
@@ -352,6 +359,7 @@ public class ProxyService extends VpnService {
                         worker.removeCallbacks(retest);
                         if (exitIp.isEmpty() || exitFailed) {
                             exitIp = "";
+                            exitGeo = "";
                             exitFailed = false;
                         }
                         note();
@@ -417,6 +425,7 @@ public class ProxyService extends VpnService {
         running = false;
         broken = false;
         exitIp = "";
+        exitGeo = "";
         exitFailed = false;
         hotspots = Collections.emptyList();
         stopForeground(true);
@@ -441,6 +450,7 @@ public class ProxyService extends VpnService {
                     .put("proxy-name", node.isEmpty() ? ChainConfig.AUTO : Pairing.target(node)), 10);
             Core.call("connection.closeAll", null, 10);
             exitIp = "";
+            exitGeo = "";
             exitFailed = false;
             if (broken && network != null) {
                 Pairing.Pair chosen = node.isEmpty() ? Pairing.best() : Pairing.find(node);
@@ -457,17 +467,26 @@ public class ProxyService extends VpnService {
         }
     }
 
-    /** 查对外 IP。慢，不要在主线程或 worker 上调用。 */
-    static void findExit() {
+    /**
+     * 查对外 IP 和归属地。慢，不要在主线程或 worker 上调用。
+     * quiet 是到点自动刷新：偶尔查不到就留着上次的，不改成「查不到」。
+     */
+    static void findExit(boolean quiet) {
+        String geo = "";
         String found = Lang.t("查不到，点这里重试", "Unavailable, tap to retry");
         boolean failed = true;
         try {
             JSONObject r = (JSONObject) Core.call("probe.outboundIp", new JSONObject()
                     .put("proxy-name", ChainConfig.EXIT)
-                    .put("urls", new JSONArray().put("https://api.ipify.org").put("https://ipinfo.io/ip")
-                            .put("https://ifconfig.me/ip"))
+                    // 按顺序问，前面的没及时回答才问后面的。最后一个只给 IP。
+                    .put("urls", new JSONArray().put("https://api.ip.sb/geoip").put("https://ipwho.is/")
+                            .put("https://ipapi.co/json/").put("https://ipinfo.io/json").put("https://api.ipify.org"))
                     .put("timeout", 15000), 25);
             String body = r == null ? "" : r.optString("body", "").trim();
+            if (body.startsWith("{")) {
+                geo = body;
+                body = new JSONObject(body).optString("ip");
+            }
             if (!body.isEmpty() && body.length() < 64) {
                 found = body;
                 failed = false;
@@ -475,10 +494,14 @@ public class ProxyService extends VpnService {
         } catch (Exception e) {
             Log.w(TAG, "exit", e);
         }
-        if (running) {
+        if (running && !(failed && quiet && !exitIp.isEmpty())) {
+            // 这次只问到 IP，而 IP 没变，归属信息就沿用上次的。
+            if (geo.isEmpty() && !failed && found.equals(exitIp)) geo = exitGeo;
+            exitGeo = geo;
             exitIp = found;
             exitFailed = failed;
         }
+        exitAt = android.os.SystemClock.elapsedRealtime();
         exitBusy = false;
     }
 

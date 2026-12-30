@@ -71,6 +71,7 @@ public class Build {
             put(zip, core.getName(), old.getInputStream(core).readAllBytes(), false);
             put(zip, "assets/index.html", Files.readAllBytes(Paths.get("assets/index.html")), false);
             put(zip, "assets/jsqr.js", Files.readAllBytes(Paths.get("assets/jsqr.js")), false);
+            put(zip, "assets/flags.js", Files.readAllBytes(Paths.get("assets/flags.js")), false);
         }
         run(tool("zipalign"), "-f", "-p", "4", raw.toString(), "build/aligned.apk");
         String pass = System.getenv("KEY_PASS") != null ? System.getenv("KEY_PASS") : own().getProperty("keypass", "");
