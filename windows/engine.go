@@ -129,6 +129,9 @@ func (p portError) Is(target error) bool { return target == errPort }
 // 测试时换掉，不动这台电脑的系统代理。
 var setProxy, undoProxy = takeSystemProxy, restoreSystemProxy
 
+// 拦住绕过虚拟网卡的连接，只有 Mac 有。
+var setShield, undoShield = raiseShield, dropShield
+
 var engine = &core{work: make(chan func(), 64), port: firstPort, chained: true}
 
 func (e *core) loop() {
@@ -171,6 +174,10 @@ func (e *core) loop() {
 				e.set(func() { e.tunOn = false })
 			}
 			if gone || e.is(func() bool { return e.running && e.exposed != "" && time.Now().After(e.reopen) }) {
+				e.reload(false)
+			}
+			if err := tendShield(); err != nil && e.is(func() bool { return e.running && e.exposed == "" }) {
+				logLine("shield " + err.Error())
 				e.reload(false)
 			}
 			// 换了网络、从睡眠里醒来：旧连接都没用了。
@@ -367,6 +374,7 @@ func (e *core) close() {
 	undoProxy()
 	listener.StopListener()
 	listener.Cleanup()
+	undoShield() // 虚拟网卡关了以后才放开
 	closeAll()
 	e.idle()
 	e.calm()
@@ -436,6 +444,13 @@ func (e *core) configure(listen, tun bool) (bool, error) {
 	}
 	if tun && !listener.GetTunConf().Enable {
 		return true, errors.New(tunHelp())
+	}
+	if tun {
+		if err := setShield(device); err != nil {
+			return true, err
+		}
+	} else {
+		undoShield()
 	}
 	e.set(func() { e.tunOn = tun })
 	// 开虚拟网卡时关掉系统代理，免得浏览器还走别的代理软件；不开时改成走 Flow。

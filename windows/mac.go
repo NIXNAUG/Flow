@@ -49,6 +49,28 @@ func field(out, key string) string {
 	return ""
 }
 
+// ---------- 防止绕过虚拟网卡 ----------
+
+// shieldGroup Flow 自己的连接用的组号，随便挑的，系统里没有这个组。
+const shieldGroup = 26420
+
+// 和 rules 里直连的那些一样，再加上广播。
+var macLocal = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255", "fc00::/7", "fe80::/10", "ff00::/8"}
+
+// shieldRules 防火墙规则，从上到下第一条对得上的算数。只管出去的：没有回应，外面连进来的也建立不了。
+// 用 return 是让被拦的程序马上知道连不上，好去重连；重连就走虚拟网卡了。
+func shieldRules(device string, nearby []string) string {
+	return strings.Join([]string{
+		"pass out quick on lo0 all no state",
+		"pass out quick on " + device + " all no state",
+		"pass out quick proto { tcp udp } from any to any group " + strconv.Itoa(shieldGroup) + " no state",
+		// 局域网里的路由器也能查域名，从那里查就漏了。
+		"block return out quick proto { tcp udp } from any to any port { 53 853 }",
+		"pass out quick from any to { " + strings.Join(append(slices.Clone(macLocal), nearby...), " ") + " } no state allow-opts",
+		"block return out quick all",
+	}, "\n") + "\n"
+}
+
 // ---------- 连着的时候 ----------
 
 // checkup 每 30 秒测一次当前线路。有的静态 IP 坏了仍接受连接、马上又关掉，日志里看不出连接失败，只能主动测。

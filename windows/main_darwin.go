@@ -37,6 +37,12 @@ func runTerm() {
 	// 没有 IPv6 的网络里也要给虚拟网卡加 IPv6 地址，见 macTun。
 	_ = os.Setenv("SKIP_SYSTEM_IPV6_CHECK", "1")
 	root := os.Geteuid() == 0
+	if root {
+		if err := joinGroup(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	dir := os.Getenv("FLOW_HOME")
 	if dir == "" {
 		dir = dataDir(root)
@@ -46,6 +52,7 @@ func runTerm() {
 		fmt.Fprintln(os.Stderr, t("Flow 打不开：", "Flow could not start: ")+err.Error())
 		os.Exit(1)
 	}
+	dropShield()
 	if tun := os.Getenv("FLOW_TUN"); tun != "" || !root {
 		edit(func(s *settings) { s.Tun = tun == "1" })
 	}

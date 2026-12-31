@@ -145,6 +145,7 @@ With a static IP set and the virtual adapter on:
 | QUIC (UDP 443) | Rejected; browsers switch to TCP |
 | Other UDP | Through the chain; rejected if the static IP does not support UDP |
 | IPv6 | Taken over by the virtual adapter, so it does not go around the chain |
+| Connections that bypass the virtual adapter | macOS and Android: cut off. Windows: IPv6 and DNS are blocked, IPv4 is not; see below |
 | Anything while the chain is down | Blocked until the chain recovers |
 
 ### Fail closed: what it covers
@@ -153,8 +154,9 @@ When the chain drops, Flow blocks traffic. It does not switch to the node's IP o
 
 It covers only traffic that enters Flow while Flow is running. It does **not** cover:
 
-- **Flow stopped, quit, or closed unexpectedly.** The device goes back to a direct connection. On macOS the background service restarts by itself and blocks traffic before reconnecting, with a brief gap before it is back. On Android you can turn on **Always-on VPN** and **Block connections without VPN** for Flow in the system settings; the phone then has no network while Flow is stopped.
+- **Flow stopped, quit, or closed unexpectedly.** The device goes back to a direct connection. On macOS, if the background service closes unexpectedly while the virtual adapter is on, traffic stays blocked until the service restarts by itself and reconnects. On Android you can turn on **Always-on VPN** and **Block connections without VPN** for Flow in the system settings; the phone then has no network while Flow is stopped.
 - **The virtual adapter turned off.** Apps that do not use the proxy connect directly.
+- **IPv4 connections on Windows that bypass the virtual adapter.** A connection opened before Flow connected, or an app that chooses the physical adapter itself, may stay direct. Connect Flow first, then open the apps you want to protect, or restart them.
 - **LAN traffic**, which is always direct.
 
 The message can come later than the block. While apps are using the network, **Disconnected** usually appears within about 20 seconds. When nothing is using the network, it appears at the next re-test, which can take a few minutes; macOS checks about every 30 seconds.
@@ -217,6 +219,7 @@ Subscriptions, nodes, and credentials stay on the device. So do the log, which o
 
 - Closing the window leaves Flow running in the menu bar. Click the icon to open, stop, or quit.
 - The proxy runs in the background service, so it keeps running if the window closes unexpectedly.
+- While connected with the virtual adapter on, Flow uses the built-in firewall (`pf`) to block connections that bypass the adapter. Connections opened earlier are cut and reconnect through the chain. Apps that insist on the physical adapter, such as other VPNs and some remote desktop or virtual machine software, may have no network until you stop Flow. The rules are removed when you stop, and `/etc/pf.conf` is not changed.
 - To uninstall, click **Remove background service** in **Settings**, then move Flow to the Trash. Your subscriptions and static IP stay in `/Library/Application Support/Flow` until you delete that folder.
 
 ## Troubleshooting

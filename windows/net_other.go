@@ -26,6 +26,10 @@ func tunHelp() string {
 	return t("虚拟网卡没有打开。请用管理员身份运行，或看日志 "+logPath(), "The virtual adapter did not start. Run as administrator, or see the log "+logPath())
 }
 
+func raiseShield(string) error { return nil }
+func tendShield() error        { return nil }
+func dropShield()              {}
+
 const (
 	installerExt  = ".exe"
 	installerName = "Flow-Setup.exe"

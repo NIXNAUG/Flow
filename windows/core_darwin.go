@@ -44,7 +44,7 @@ func runCore() int {
 	root := os.Geteuid() == 0
 	dir := dataDir(root)
 	if root {
-		if err := ownDir(dir); err != nil {
+		if err := errors.Join(joinGroup(), ownDir(dir)); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -75,6 +75,9 @@ func runCore() int {
 	}
 	if !root {
 		edit(func(s *settings) { s.Tun = false })
+	}
+	if !resume {
+		dropShield() // 上次没收拾完的。要接着连的话就让它继续挡着
 	}
 	listener, err := listenCore()
 	if err != nil {

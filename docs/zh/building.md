@@ -84,6 +84,13 @@ bash dev/service-sim/run.sh
 
 两者都包含按真实时间进行的测试：断开节点或静态 IP，检查有没有流量直连。它们使用本机的假服务器，不需要节点，也不需要联网。其他脚本见 [dev/README.md](../../dev/README.md)。
 
+Mac 防火墙的测试需要 root 和网络，默认跳过。先停止 Flow 和其他 VPN，编译后用 `sudo` 运行，期间其他程序约有 20 秒上不了网：
+
+```bash
+go test -c -tags "with_gvisor no_tailscale no_zerotier no_easytier" -o build/flow.test ./windows
+sudo build/flow.test -test.run TestShieldReal -test.v
+```
+
 ## 可复现构建
 
 `Flow.exe` 可以复现：源码和 Go 版本相同时，不管放在哪个目录，`windows/build.sh` 编译出的文件都一样。从 26.4.1 起，发布页的 `SHA256SUMS` 除了安装包，还会列出 `Flow.exe` 的 SHA-256，发布说明会写明 Go 版本。核对时，从对应的标签编译，再检查自己的 `build/Flow.exe`，或已安装的 `C:\Program Files\Flow\Flow.exe`。

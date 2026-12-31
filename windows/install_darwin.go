@@ -53,6 +53,7 @@ const removeScript = `export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 label=` + coreLabel + `
 launchctl bootout "system/$label" 2>/dev/null
 n=0; while launchctl print "system/$label" >/dev/null 2>&1 && [ $n -lt 80 ]; do sleep 0.25; n=$((n+1)); done
+pfctl -a ` + shieldAnchor + ` -F rules 2>/dev/null
 rm -f "` + helperDir + `/$label" "` + helperDir + `/$label.new" "` + plistDir + `/$label.plist" "` + plistDir + `/$label.plist.new" /var/run/io.github.nixnaug.flow.sock
 [ ! -e "` + helperDir + `/$label" ] && [ ! -e "` + plistDir + `/$label.plist" ]
 `

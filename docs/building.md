@@ -84,6 +84,13 @@ bash dev/service-sim/run.sh
 
 Both include real-time tests that drop the node or the static IP and check that nothing connects directly. They use local fake servers and do not need nodes or a network connection. More scripts are described in [dev/README.md](../dev/README.md) (Chinese).
 
+The macOS firewall test needs root and a network connection, so it is skipped by default. With Flow and other VPNs stopped, build it and run it with `sudo`. Other apps lose their network for about 20 seconds:
+
+```bash
+go test -c -tags "with_gvisor no_tailscale no_zerotier no_easytier" -o build/flow.test ./windows
+sudo build/flow.test -test.run TestShieldReal -test.v
+```
+
 ## Reproducible Builds
 
 `Flow.exe` can be reproduced: with the same source and the same Go version, `windows/build.sh` gives the same file regardless of the directory. From 26.4.1, `SHA256SUMS` on the release page includes the SHA-256 of `Flow.exe` as well as the packages, and the release notes state the Go version. To compare, build from the release tag and check your `build/Flow.exe`, or the installed `C:\Program Files\Flow\Flow.exe`.
