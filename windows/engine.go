@@ -129,7 +129,7 @@ func (p portError) Is(target error) bool { return target == errPort }
 // 测试时换掉，不动这台电脑的系统代理。
 var setProxy, undoProxy = takeSystemProxy, restoreSystemProxy
 
-// 拦住绕过虚拟网卡的连接，只有 Mac 有。
+// 拦住绕过虚拟网卡的连接，见 shield.go。
 var setShield, undoShield = raiseShield, dropShield
 
 var engine = &core{work: make(chan func(), 64), port: firstPort, chained: true}

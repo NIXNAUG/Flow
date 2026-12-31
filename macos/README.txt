@@ -1,4 +1,4 @@
-Flow 26.4.2（Mac，只支持 Apple 芯片，macOS 13 以上）
+Flow 26.5（Mac，只支持 Apple 芯片，macOS 13 以上）
 
 
 安装

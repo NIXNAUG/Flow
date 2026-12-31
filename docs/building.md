@@ -91,6 +91,13 @@ go test -c -tags "with_gvisor no_tailscale no_zerotier no_easytier" -o build/flo
 sudo build/flow.test -test.run TestShieldReal -test.v
 ```
 
+The Windows test of the same name needs administrator rights and a network connection, and is also skipped by default. With Flow and other VPNs stopped, run it in PowerShell as administrator:
+
+```powershell
+$env:FLOW_SHIELD_REAL = "1"
+go test -tags "with_gvisor no_tailscale no_zerotier no_easytier" -run TestShieldReal -v ./windows
+```
+
 ## Reproducible Builds
 
 `Flow.exe` can be reproduced: with the same source and the same Go version, `windows/build.sh` gives the same file regardless of the directory. From 26.4.1, `SHA256SUMS` on the release page includes the SHA-256 of `Flow.exe` as well as the packages, and the release notes state the Go version. To compare, build from the release tag and check your `build/Flow.exe`, or the installed `C:\Program Files\Flow\Flow.exe`.

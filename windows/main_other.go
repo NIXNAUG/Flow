@@ -43,3 +43,6 @@ func takeSystemProxy(int, bool) error { return nil }
 func restoreSystemProxy()             {}
 func updateDir() string               { return home }
 func runInstaller(string) error       { return nil }
+func raiseShield(string) error        { return nil }
+func tendShield() error               { return nil }
+func dropShield()                     {}

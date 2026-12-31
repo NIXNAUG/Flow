@@ -145,7 +145,7 @@ With a static IP set and the virtual adapter on:
 | QUIC (UDP 443) | Rejected; browsers switch to TCP |
 | Other UDP | Through the chain; rejected if the static IP does not support UDP |
 | IPv6 | Taken over by the virtual adapter, so it does not go around the chain |
-| Connections that bypass the virtual adapter | macOS and Android: cut off. Windows: IPv6 and DNS are blocked, IPv4 is not; see below |
+| Connections that bypass the virtual adapter | Cut off; they reconnect through the chain |
 | Anything while the chain is down | Blocked until the chain recovers |
 
 ### Fail closed: what it covers
@@ -156,7 +156,6 @@ It covers only traffic that enters Flow while Flow is running. It does **not** c
 
 - **Flow stopped, quit, or closed unexpectedly.** The device goes back to a direct connection. On macOS, if the background service closes unexpectedly while the virtual adapter is on, traffic stays blocked until the service restarts by itself and reconnects. On Android you can turn on **Always-on VPN** and **Block connections without VPN** for Flow in the system settings; the phone then has no network while Flow is stopped.
 - **The virtual adapter turned off.** Apps that do not use the proxy connect directly.
-- **IPv4 connections on Windows that bypass the virtual adapter.** A connection opened before Flow connected, or an app that chooses the physical adapter itself, may stay direct. Connect Flow first, then open the apps you want to protect, or restart them.
 - **LAN traffic**, which is always direct.
 
 The message can come later than the block. While apps are using the network, **Disconnected** usually appears within about 20 seconds. When nothing is using the network, it appears at the next re-test, which can take a few minutes; macOS checks about every 30 seconds.
@@ -214,6 +213,7 @@ Subscriptions, nodes, and credentials stay on the device. So do the log, which o
 
 - Closing the window leaves Flow running in the notification area. Right-click the icon to stop or quit. You can turn this off in **Settings**.
 - If port `7890` is in use, Flow picks another. The dashboard shows it when the virtual adapter is off.
+- While connected with the virtual adapter on, Flow uses the built-in Windows Filtering Platform (WFP) to block connections that bypass the adapter. Connections opened earlier are cut and reconnect through the chain. Apps that insist on the physical adapter, such as other VPNs and some remote desktop or virtual machine software, may have no network until you stop Flow. Windows removes the rules when Flow stops or closes, and your Windows Firewall settings are not changed.
 
 **macOS**
 

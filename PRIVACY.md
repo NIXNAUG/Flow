@@ -41,7 +41,7 @@ The Windows uninstaller asks whether to delete this folder and keeps it by defau
 ## Permissions
 
 - **Android**: VPN connection; notifications; camera, to scan QR codes; installing packages, for updates; starting after a reboot; running in the background. Auto hotspot mode also uses permission to change secure system settings, see [Hotspot Sharing](docs/hotspot.md).
-- **Windows**: Administrator rights, to create the virtual adapter.
+- **Windows**: Administrator rights, to create the virtual adapter and, while connected, add filter rules that block connections bypassing it.
 - **macOS**: Your password once, to install the background service, which runs as root to create the virtual adapter and, while connected, add firewall rules that block connections bypassing it.
 
 ---
@@ -89,7 +89,7 @@ Windows 版卸载时会问要不要删除这个文件夹，默认保留。Mac �
 ### 权限
 
 - **Android**：建立 VPN 连接；发送通知；相机，用来扫码；安装应用，用来更新；开机启动；后台运行。热点的自动模式还会用到修改系统安全设置的权限，见 [热点共享](docs/zh/hotspot.md)。
-- **Windows**：管理员权限，用来建立虚拟网卡。
+- **Windows**：管理员权限，用来建立虚拟网卡，并在连接期间添加筛选规则，拦住绕过虚拟网卡的连接。
 - **macOS**：输入一次开机密码，用来安装后台程序。它以 root 身份运行，负责建立虚拟网卡，并在连接期间添加防火墙规则，拦住绕过虚拟网卡的连接。
 
 中英文内容不一致时，以英文版为准。

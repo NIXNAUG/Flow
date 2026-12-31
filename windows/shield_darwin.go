@@ -4,19 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
 
-// 虚拟网卡只改了路由。两种连接照样从真实网卡直接出去：打开 Flow 之前就连着的，和指定了走哪张网卡的。
-// 所以虚拟网卡开着时，再用系统自带的防火墙（pf）拦住它们。规则见 mac.go 的 shieldRules。
+// 用系统自带的防火墙（pf）拦住绕过虚拟网卡的连接，原因见 shield.go。规则见 mac.go 的 shieldRules。
 //
 // 规则放在系统留给各个程序的位置（com.apple/ 下面），不动别人的规则，也不改 /etc/pf.conf。
 // 它们只在内存里，重启电脑就没有了。后台进程意外退出时规则还在，等于一直挡着，直到它重新启动。
@@ -47,26 +44,6 @@ func pfctl(input string, args ...string) (string, error) {
 		return "", fmt.Errorf("pfctl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return string(out), nil
-}
-
-// nearby 真实网卡直接连着的网段。公司内网可能用公网那样的地址，只按私有网段放行会连不上。
-func nearby() []string {
-	list := []string{}
-	for _, i := range adapters() {
-		if skipAdapter(i.Name) || i.Flags&net.FlagPointToPoint != 0 {
-			continue
-		}
-		addresses, _ := i.Addrs()
-		for _, a := range addresses {
-			if _, n, err := net.ParseCIDR(a.String()); err == nil && !n.IP.IsLinkLocalUnicast() {
-				if ones, _ := n.Mask.Size(); ones >= 8 {
-					list = append(list, n.String())
-				}
-			}
-		}
-	}
-	slices.Sort(list)
-	return slices.Compact(list)
 }
 
 func raiseShield(device string) error {

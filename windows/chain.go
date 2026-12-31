@@ -143,7 +143,7 @@ func (c chain) build(nodes []node) ([]byte, error) {
 		config["tun"] = node{
 			"enable": true, "device": c.device, "stack": "gvisor", "mtu": 1500,
 			"auto-route": true, "auto-detect-interface": true,
-			// 拦住 IPv6，DNS 不走别的网卡。指定了真实网卡的 IPv4 连接它不拦。
+			// 拦住 IPv6，DNS 不走别的网卡。绕过虚拟网卡的 IPv4 连接它不拦，由 shield_windows.go 拦。
 			"strict-route": true,
 			"dns-hijack":   []string{"any:53", "tcp://any:53"},
 		}

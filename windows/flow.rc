@@ -4,8 +4,8 @@
 1 ICON "flow.ico"
 1 24 "flow.manifest"
 1 VERSIONINFO
-FILEVERSION 26,4,2,0
-PRODUCTVERSION 26,4,2,0
+FILEVERSION 26,5,0,0
+PRODUCTVERSION 26,5,0,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -15,9 +15,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "NixNaug"
       VALUE "FileDescription", "Flow"
-      VALUE "FileVersion", "26.4.2"
+      VALUE "FileVersion", "26.5"
       VALUE "ProductName", "Flow"
-      VALUE "ProductVersion", "26.4.2"
+      VALUE "ProductVersion", "26.5"
       VALUE "OriginalFilename", "Flow.exe"
       VALUE "LegalCopyright", "GPL-3.0"
     END

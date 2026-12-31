@@ -91,6 +91,13 @@ go test -c -tags "with_gvisor no_tailscale no_zerotier no_easytier" -o build/flo
 sudo build/flow.test -test.run TestShieldReal -test.v
 ```
 
+Windows 的同名测试需要管理员权限和网络，同样默认跳过。先停止 Flow 和其他 VPN，再用管理员身份打开 PowerShell 运行：
+
+```powershell
+$env:FLOW_SHIELD_REAL = "1"
+go test -tags "with_gvisor no_tailscale no_zerotier no_easytier" -run TestShieldReal -v ./windows
+```
+
 ## 可复现构建
 
 `Flow.exe` 可以复现：源码和 Go 版本相同时，不管放在哪个目录，`windows/build.sh` 编译出的文件都一样。从 26.4.1 起，发布页的 `SHA256SUMS` 除了安装包，还会列出 `Flow.exe` 的 SHA-256，发布说明会写明 Go 版本。核对时，从对应的标签编译，再检查自己的 `build/Flow.exe`，或已安装的 `C:\Program Files\Flow\Flow.exe`。

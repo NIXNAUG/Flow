@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const version = "26.4.2"
+const version = "26.5"
 
 var (
 	logMu   sync.Mutex

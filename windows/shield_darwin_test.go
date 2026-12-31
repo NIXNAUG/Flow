@@ -56,31 +56,6 @@ func TestShieldIdle(t *testing.T) {
 	}
 }
 
-const (
-	outside = "223.5.5.5:443" // 国内外都能直连的公共 DNS
-	query   = "\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
-)
-
-func canTCP(control func(string, string, syscall.RawConn) error) bool {
-	c, err := (&net.Dialer{Timeout: 4 * time.Second, Control: control}).Dial("tcp4", outside)
-	if err == nil {
-		_ = c.Close()
-	}
-	return err == nil
-}
-
-func canDNS(server string) bool {
-	c, err := net.Dial("udp4", server+":53")
-	if err != nil {
-		return false
-	}
-	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(4 * time.Second))
-	_, _ = c.Write([]byte(query))
-	n, err := c.Read(make([]byte, 512))
-	return err == nil && n > 12
-}
-
 // TestShieldReal 真的打开防火墙，看该拦的拦不拦、该放的放不放、停了还不还原。
 // 要 root，约 20 秒，期间这台电脑的其他程序上不了网。不用打开 Flow。
 func TestShieldReal(t *testing.T) {
