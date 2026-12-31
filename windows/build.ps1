@@ -5,7 +5,7 @@ $root = Split-Path $PSScriptRoot; Set-Location $root
 $version = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot\main.go"), 'version = "([\d.]+)"').Groups[1].Value
 $out = "$root\build"; New-Item -ItemType Directory -Force $out | Out-Null
 $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
-& go build -trimpath -tags 'with_gvisor no_tailscale no_zerotier no_easytier' -ldflags '-s -w -H windowsgui' -o "$out\Flow.exe" .\windows
+& go build -trimpath -buildvcs=false -tags 'with_gvisor no_tailscale no_zerotier no_easytier' -ldflags '-s -w -H windowsgui' -o "$out\Flow.exe" .\windows
 if ($LASTEXITCODE) { exit 1 }
 "完成 $out\Flow.exe"
 $nsis = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1

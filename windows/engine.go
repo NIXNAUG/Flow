@@ -38,8 +38,12 @@ const (
 	// 第一轮每个只试一次，最多等 quickTimeout；有一个能用后再等 grace，好挑到更快的。
 	quickTimeout = 2500 * time.Millisecond
 	grace        = 1500 * time.Millisecond
-	// 单独测当前线路最多等多久；再过这么久还没找到别的，就显示中断。
-	lineTimeout = 3 * time.Second
+	// 单独测当前线路最多等多久。慢但还通的线路，不要当成断了。
+	lineTimeout = 5 * time.Second
+	// 不通以后再过多久还没有能用的，就显示中断：够快测一遍，再仔细测一次。
+	silentAfter = 8 * time.Second
+	// 连着的时候，别的节点快这么多毫秒以上才换过去，免得差不多快的来回跳。
+	tolerance = 50
 	// 断了以后隔多久再找一遍。
 	retryEvery = 10 * time.Second
 	freshEvery = 5 * time.Minute
@@ -148,7 +152,7 @@ func (e *core) loop() {
 				e.seek()
 			}
 		case <-fresh.C:
-			// 延时会变，隔一阵子重测一遍，一直用最低的。
+			// 延时会变，隔一阵子重测一遍，有明显更快的就换过去。
 			if e.is(func() bool {
 				return e.running && !e.broken && !e.busy && !e.quiet && time.Since(e.tested) > freshEvery
 			}) {
@@ -404,8 +408,8 @@ func (e *core) configure(listen, tun bool) (bool, error) {
 			pick = head + name
 		}
 	}
-	// 重新下发后核心会忘掉测过的延时，把列表里最低的那个一起告诉它。
-	if best := lowestOf(fresh); best != nil {
+	// 重新下发后核心会忘掉测过的延时，把该用的那个一起告诉它。
+	if best := prefer(fresh, e.current()); best != nil {
 		lowest = head + best.name
 	}
 	e.hurry()

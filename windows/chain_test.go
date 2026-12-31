@@ -108,6 +108,30 @@ func TestStore(t *testing.T) {
 	prefs, saved = first, nil
 }
 
+func TestPrefer(t *testing.T) {
+	mk := func(name string, delay int32) *pair { p := &pair{name: name}; p.set(delay); return p }
+	a, b, dead := mk("a", 100), mk("b", 51), mk("dead", failed)
+	list := []*pair{dead, a, b}
+	is := func(now, want string) {
+		t.Helper()
+		if got := prefer(list, now); got == nil || got.name != want {
+			t.Errorf("在用 %q，应该选 %s，选了 %v", now, want, got)
+		}
+	}
+	is("a", "a") // 只快 49
+	is("", "b")  // 刚启动：直接用最低的
+	is("dead", "b")
+	is("没有", "b")
+	b.set(50) // 快了 50
+	is("a", "b")
+	b.set(99)
+	a.doubt.Store(true) // 在用的这个不确定还通不通
+	is("a", "b")
+	if prefer([]*pair{dead}, "dead") != nil {
+		t.Error("没有能用的")
+	}
+}
+
 func TestAlarm(t *testing.T) {
 	var a alarm
 	a.reset()

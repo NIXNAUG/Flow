@@ -104,7 +104,7 @@ public class ServiceSim {
                 until(() -> !Pairing.unfinished(), 20000);
                 ok("后台补测完，不通的都标出来了", Pairing.find("坏5").delay == Pairing.FAILED && ProxyService.fastest().equals("好0"), "在用 " + ProxyService.fastest());
                 Mobile.exit = false;
-                within("静态 IP 断开到显示中断", until(() -> ProxyService.broken, 60000), 15000);
+                within("静态 IP 断开到显示中断", until(() -> ProxyService.broken, 60000), 20000);
                 until(() -> ProxyService.problem.contains("静态 IP"), 20000);
                 ok("说清了是静态 IP 的问题", ProxyService.problem.contains("连不上静态 IP"), ProxyService.problem);
                 Mobile.exit = true;
@@ -261,10 +261,39 @@ public class ServiceSim {
                 connect(3, 30, 4000);
                 until(() -> !Pairing.unfinished(), 20000);
                 Mobile.nodes.put("好1", 0);
-                within("显示中断，不偷偷换别的", until(() -> ProxyService.broken, 60000), 15000);
+                within("显示中断，不偷偷换别的", until(() -> ProxyService.broken, 60000), 20000);
                 ok("说清是哪个节点", ProxyService.problem.contains("好1") && Mobile.exitPick.endsWith("好1"), ProxyService.problem);
                 pick("");
                 within("改回自动马上恢复", until(() -> !ProxyService.broken, 20000), 1000);
+                break;
+            }
+            case "差不多快的不来回换": {
+                connect(2, 0, 4000);
+                until(() -> !Pairing.unfinished(), 20000);
+                Mobile.nodes.put("好0", 120);
+                Pairing.run(null, true);
+                ok("只快 20 毫秒，不换", "好0".equals(ProxyService.fastest()) && Pairing.best().name.equals("好1"), ProxyService.fastest());
+                int before = Mobile.setups.get();
+                send(ProxyService.RELOAD);
+                until(() -> Mobile.setups.get() > before, 5000);
+                Thread.sleep(300);
+                ok("重新下发配置也不换", "好0".equals(ProxyService.fastest()), ProxyService.fastest());
+                Mobile.nodes.put("好0", 300);
+                Pairing.run(null, true);
+                ok("快 200 毫秒，换过去", "好1".equals(ProxyService.fastest()), ProxyService.fastest());
+                Mobile.nodes.put("好0", 60);
+                Pairing.run(null, true);
+                ok("原来那个只快一点点，不换回来", "好1".equals(ProxyService.fastest()), ProxyService.fastest());
+                break;
+            }
+            case "线路慢但还通": {
+                connect(1, 3, 4000);
+                until(() -> !Pairing.unfinished(), 20000);
+                Mobile.nodes.put("好0", 1900);
+                browse("bad.example", "a.example");
+                boolean[] wrong = {false};
+                until(() -> { wrong[0] |= ProxyService.broken; return false; }, 25000);
+                ok("一直没有显示中断", !wrong[0], ProxyService.problem);
                 break;
             }
             case "换网络": {

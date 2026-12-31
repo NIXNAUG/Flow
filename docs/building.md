@@ -60,12 +60,6 @@ powershell -ExecutionPolicy Bypass -File windows\build.ps1
 
 The program is written to `build/Flow.exe`, and `build/Flow-Setup-<version>.exe` is created if NSIS is installed. Use `sh windows/build.sh` to cross-compile on Linux or macOS.
 
-Run the tests:
-
-```bash
-go test -tags "with_gvisor no_tailscale no_zerotier no_easytier" ./windows
-```
-
 ## macOS
 
 Requires a Mac with Apple silicon, [Go](https://go.dev/dl/) 1.27 or later, and the Xcode command line tools (`xcode-select --install`). The window uses system frameworks, so it can only be built on a Mac.
@@ -77,6 +71,24 @@ bash macos/build.sh
 ```
 
 The disk image is written to `build/Flow-<version>.dmg`. It is ad-hoc signed by default. With an Apple developer account, set `FLOW_SIGN` to the certificate and `FLOW_NOTARY` to the notarization profile in your keychain.
+
+## Tests
+
+```bash
+# Windows and macOS code, run in the project directory
+go test -tags "with_gvisor no_tailscale no_zerotier no_easytier" ./windows
+
+# Android connection logic, on a computer with a simulated core
+bash dev/service-sim/run.sh
+```
+
+Both include real-time tests that drop the node or the static IP and check that nothing connects directly. They use local fake servers and do not need nodes or a network connection. More scripts are described in [dev/README.md](../dev/README.md) (Chinese).
+
+## Reproducible Builds
+
+`Flow.exe` can be reproduced: with the same source and the same Go version, `windows/build.sh` gives the same file regardless of the directory. From 26.4.1, `SHA256SUMS` on the release page includes the SHA-256 of `Flow.exe` as well as the packages, and the release notes state the Go version. To compare, build from the release tag and check your `build/Flow.exe`, or the installed `C:\Program Files\Flow\Flow.exe`.
+
+The installer, the disk image, and the APK cannot be compared byte for byte, because they contain timestamps or a signature. For the APK, compare the files inside it instead.
 
 ## How It Works
 

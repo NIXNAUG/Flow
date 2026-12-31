@@ -26,7 +26,9 @@ const site = "http://203.0.113.9/"
 
 type socks struct {
 	port  int
-	dead  atomic.Bool // 不通：接了连接但一直不回话
+	dead  atomic.Bool   // 不通：接了连接但一直不回话
+	slow  *atomic.Int64 // 每次连接多等多久，测的中途可以改
+	lag   atomic.Int64  // 每次回话多等多久，测速的数字会跟着变大
 	next  func(target string) string
 	mu    sync.Mutex
 	conns map[net.Conn]bool
@@ -109,7 +111,14 @@ func (s *socks) serve(c net.Conn) {
 	defer to.Close()
 	_, _ = c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
 	go func() { _, _ = io.Copy(to, c); _ = to.Close() }()
-	_, _ = io.Copy(c, to)
+	data := make([]byte, 32<<10)
+	for {
+		n, err := to.Read(data)
+		time.Sleep(time.Duration(s.lag.Load()))
+		if _, bad := c.Write(data[:n]); err != nil || bad != nil {
+			return
+		}
+	}
 }
 
 type world struct {
@@ -178,8 +187,10 @@ func newWorld(t *testing.T, good, dead int) *world {
 }
 
 func (w *world) add(name string, slow time.Duration) *socks {
+	slowly := new(atomic.Int64)
+	slowly.Store(int64(slow))
 	s := startSocks(w.t, func(target string) string {
-		time.Sleep(slow)
+		time.Sleep(time.Duration(slowly.Load()))
 		switch target {
 		case "203.0.113.8:80":
 			return w.web // 测速用的，节点自己也能到
@@ -189,6 +200,7 @@ func (w *world) add(name string, slow time.Duration) *socks {
 		}
 		return target
 	})
+	s.slow = slowly
 	w.nodes[name] = s
 	w.list = append(w.list, node{"name": name, "type": "socks5", "server": "127.0.0.1", "port": s.port})
 	return s
@@ -280,7 +292,7 @@ func TestLiveExitDrops(t *testing.T) {
 		t.Errorf("用的是 %q", engine.via())
 	}
 	w.exit.kill()
-	w.within("静态 IP 断开到显示中断", 15*time.Second, broken)
+	w.within("静态 IP 断开到显示中断", 20*time.Second, broken)
 	before := w.good.Load()
 	w.until(12*time.Second, func() bool {
 		return strings.Contains(problem(), "静态 IP") || strings.Contains(problem(), "都不通")
@@ -309,6 +321,52 @@ func TestLiveNodeDrops(t *testing.T) {
 	time.Sleep(time.Second)
 	if broken() {
 		t.Error("误报中断：" + problem())
+	}
+	w.noDirect()
+}
+
+// 差不多快的不来回换，明显更快的才换。
+func TestLiveTolerance(t *testing.T) {
+	w := newWorld(t, 2, 0)
+	w.connect(4 * time.Second)
+	w.until(15*time.Second, settled)
+	// 单位是毫秒。
+	retest := func(first, second int64) {
+		w.nodes["好0"].lag.Store(first * int64(time.Millisecond))
+		w.nodes["好1"].lag.Store(second * int64(time.Millisecond))
+		engine.test(true)
+		t.Logf("好0 %d 毫秒，好1 %d 毫秒，在用 %s", engine.find("好0").delay.Load(), engine.find("好1").delay.Load(), engine.via())
+	}
+	if retest(25, 0); lowestOf(engine.list()).name != "好1" {
+		t.Fatal("没造出好1 快一点点的情况")
+	} else if engine.via() != "好0" {
+		t.Error("只快一点点就换了")
+	}
+	// 重新下发配置也不换。
+	engine.post(func() { engine.reload(false) })
+	time.Sleep(500 * time.Millisecond)
+	w.until(5*time.Second, settled)
+	if engine.via() != "好0" {
+		t.Error("重新下发以后换了")
+	}
+	if retest(300, 0); engine.via() != "好1" {
+		t.Error("明显更快的也没有换")
+	}
+	if retest(0, 25); engine.via() != "好1" {
+		t.Error("换过去以后又因为快一点点换回来了")
+	}
+	w.noDirect()
+}
+
+// 线路慢但还通：不能显示中断，也不能取消拦截。
+func TestLiveSlowLine(t *testing.T) {
+	w := newWorld(t, 1, 3)
+	w.connect(4 * time.Second)
+	w.until(15*time.Second, settled)
+	w.nodes["好0"].slow.Store(int64(3500 * time.Millisecond))
+	go engine.suspect()
+	if w.until(14*time.Second, broken) >= 0 {
+		t.Error("只是慢，却显示中断了：" + problem())
 	}
 	w.noDirect()
 }
@@ -363,7 +421,7 @@ func TestLivePickWhileTesting(t *testing.T) {
 	// 固定的断了：显示中断，不偷偷换别的。
 	w.until(15*time.Second, settled)
 	w.nodes["好1"].kill()
-	w.within("固定的节点断了", 15*time.Second, broken)
+	w.within("固定的节点断了", 20*time.Second, broken)
 	if !strings.Contains(problem(), "好1") || exitNow() != copyPrefix+"好1" {
 		t.Error(problem())
 	}

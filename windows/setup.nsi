@@ -2,7 +2,7 @@
 Unicode true
 ManifestDPIAware true
 !ifndef VERSION
-  !define VERSION "26.4"
+  !define VERSION "26.4.1"
 !endif
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Flow"
 !include MUI2.nsh

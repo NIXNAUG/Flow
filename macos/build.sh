@@ -9,7 +9,7 @@ out=$PWD/build/mac; app=$out/stage/Flow.app; dmg=$PWD/build/Flow-$version.dmg
 rm -rf "$out"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out/Flow.iconset"
 
 export MACOSX_DEPLOYMENT_TARGET=13.0 CGO_CFLAGS="-O2 -mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0"
-CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -tags "with_gvisor no_tailscale no_zerotier no_easytier" -ldflags "-s -w" -o "$app/Contents/MacOS/Flow" ./windows
+CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -buildvcs=false -tags "with_gvisor no_tailscale no_zerotier no_easytier" -ldflags "-s -w" -o "$app/Contents/MacOS/Flow" ./windows
 
 sed "s/VERSION/$version/" macos/Info.plist > "$app/Contents/Info.plist"
 for s in 16 32 128 256 512; do

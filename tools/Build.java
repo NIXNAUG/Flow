@@ -173,7 +173,8 @@ public class Build {
     }
 
     static void javac(Path platform, Path cp, Path to, List<Path> files) throws Exception {
-        List<String> a = list("-nowarn", "-source", "8", "-target", "8", "-encoding", "UTF-8",
+        // -parameters：JDK 21 以后不写参数名的话，build-tools 34 的 d8 会报空指针。
+        List<String> a = list("-nowarn", "-parameters", "-source", "8", "-target", "8", "-encoding", "UTF-8",
                 "-Xlint:-options", "-bootclasspath", platform.toString(), "-d", to.toString());
         if (cp != null) a.addAll(list("-cp", cp.toString()));
         for (Path p : files) a.add(p.toString());

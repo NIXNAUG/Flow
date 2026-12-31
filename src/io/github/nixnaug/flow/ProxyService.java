@@ -70,8 +70,10 @@ public class ProxyService extends VpnService {
     /** 断了以后隔多久再找一遍。亮屏时勤一点。 */
     private static final long AGAIN_MILLIS = 10000;
     private static final long FRESH_MILLIS = 300000;
-    /** 单独测当前线路最多等多久；再过多久还没找到别的，就显示中断。 */
-    private static final int LINE_MILLIS = 3000;
+    /** 单独测当前线路最多等多久。慢但还通的线路，不要当成断了。 */
+    private static final int LINE_MILLIS = 5000;
+    /** 不通以后再过多久还没有能用的，就显示中断：够快测一遍，再仔细测一次。 */
+    private static final int SILENT_MILLIS = 8000;
     private static final long PULSE_MILLIS = 30000;
     private static final long RETRY_MAX_MILLIS = 300000;
 
@@ -291,6 +293,7 @@ public class ProxyService extends VpnService {
             if (stopped(stop)) throw new InterruptedException(Lang.t("已取消", "Cancelled"));
             Mobile.startListener();
             running = true;
+            Pairing.live = true;
             since = SystemClock.elapsedRealtime();
             exitIp = "";
             exitGeo = "";
@@ -476,15 +479,18 @@ public class ProxyService extends VpnService {
                     if (pair != null) {
                         int delay = Pairing.test(Pairing.target(now), LINE_MILLIS, 1);
                         if (delay == Pairing.UNTESTED || !running) return;
-                        pair.set(delay);
-                        Pairing.version.incrementAndGet();
                         if (delay > 0) {
+                            pair.set(delay);
+                            Pairing.version.incrementAndGet();
                             alarm.fine();
                             judge("");
                             return;
                         }
+                        // 只有一次不通，先不下结论：recover 会连它一起再测。
+                        pair.doubt = true;
+                        Pairing.version.incrementAndGet();
                     }
-                    worker.postDelayed(silent, LINE_MILLIS);
+                    worker.postDelayed(silent, SILENT_MILLIS);
                     recover();
                 } finally {
                     checking.set(false);
@@ -546,7 +552,7 @@ public class ProxyService extends VpnService {
         return ((PowerManager) getSystemService(POWER_SERVICE)).isInteractive();
     }
 
-    /** 亮屏期间隔一阵子重测一遍，一直用最低的。熄屏时系统会限制网络，测出来不准，所以不测。 */
+    /** 亮屏期间隔一阵子重测一遍，有明显更快的就换过去。熄屏时系统会限制网络，测出来不准，所以不测。 */
     private final Runnable freshen = new Runnable() {
         @Override public void run() {
             if (!running) return;
@@ -667,6 +673,7 @@ public class ProxyService extends VpnService {
         }
         phoneOn = false;
         running = false;
+        Pairing.live = false;
         broken = false;
         blocked = false;
         waiting = false;
@@ -799,8 +806,8 @@ public class ProxyService extends VpnService {
         String head = exit == null ? "" : ChainConfig.COPY_PREFIX, node = prefs.node(), pick = ChainConfig.AUTO;
         for (Pairing.Pair p : fresh) if (p.name.equals(node)) pick = head + node;
         JSONObject selected = new JSONObject().put(ChainConfig.EXIT, pick);
-        // 重新下发后核心会忘掉测过的延时，把列表里最低的那个一起告诉它。
-        Pairing.Pair lowest = Pairing.best(fresh);
+        // 重新下发后核心会忘掉测过的延时，把该用的那个一起告诉它。
+        Pairing.Pair lowest = Pairing.prefer(fresh, Pairing.current());
         if (lowest != null) selected.put(ChainConfig.AUTO, head + lowest.name);
 
         Pairing.hurry();
@@ -850,12 +857,8 @@ public class ProxyService extends VpnService {
     static String fastest() {
         if (!running) return null;
         try {
-            JSONObject list = (JSONObject) Core.call("proxy.list", null, 10);
-            JSONObject auto = list.getJSONObject("proxies").optJSONObject(ChainConfig.AUTO);
-            String now = auto == null ? "" : auto.optString("now", "");
-            if (now.startsWith(ChainConfig.COPY_PREFIX)) return now.substring(ChainConfig.COPY_PREFIX.length());
-            return Pairing.chained || now.isEmpty() ? null : now;
-        } catch (Exception e) {
+            return Pairing.current();
+        } catch (InterruptedException e) {
             return null;
         }
     }

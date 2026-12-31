@@ -88,6 +88,25 @@ func lowestOf(list []*pair) *pair {
 	return best
 }
 
+// prefer 该用哪个：now 是正在用的，它还通，而且没有别的快 tolerance 以上，就接着用它；否则用最低的。
+func prefer(list []*pair, now string) *pair {
+	best := lowestOf(list)
+	for _, p := range list {
+		if p.name == now && p.works() && p.delay.Load()-best.delay.Load() < tolerance {
+			return p
+		}
+	}
+	return best
+}
+
+// current 连着的时候自动择优正在用的节点。没连着是空串：刚启动时直接用最低的。
+func (e *core) current() string {
+	if !e.isRunning() {
+		return ""
+	}
+	return e.via()
+}
+
 // pinned 固定的节点；没固定，或者它已经不在了，是空串。
 func (e *core) pinned() string {
 	if name := get().Node; e.find(name) != nil {
@@ -278,12 +297,12 @@ func (e *core) measure(round []*pair, limit time.Duration, tries int, quiet bool
 	return counts
 }
 
-// choose 让核心用列表里延时最低的那个，界面显示的和实际用的才一致。这个断了，核心会自动换到别的能用的。
+// choose 告诉核心用哪个（见 prefer），界面显示的和实际用的才一致。这个断了，核心会自动换到别的能用的。
 func (e *core) choose() {
 	e.applying.Lock()
 	defer e.applying.Unlock()
 	if s := selectable(groupAuto); s != nil {
-		if best := lowestOf(e.list()); best != nil {
+		if best := prefer(e.list(), e.current()); best != nil {
 			s.ForceSet(e.target(best.name))
 		} else {
 			s.ForceSet("")
@@ -487,17 +506,20 @@ func (e *core) suspect() {
 		if delay == untested || !e.isRunning() {
 			return
 		}
-		p.set(delay)
-		e.version.Add(1)
 		if delay > 0 {
+			p.set(delay)
+			e.version.Add(1)
 			e.alarm.fine()
 			e.judge("")
 			return
 		}
+		// 只有一次不通，先不下结论：recover 会连它一起再测。
+		p.doubt.Store(true)
+		e.version.Add(1)
 	}
 	// 找了几秒还没有能用的，先显示中断，不等全部测完。
 	life := e.alive()
-	silent := time.AfterFunc(lineTimeout, func() {
+	silent := time.AfterFunc(silentAfter, func() {
 		if life.Err() == nil && !e.ready(e.pinned()) {
 			e.mark("")
 		}

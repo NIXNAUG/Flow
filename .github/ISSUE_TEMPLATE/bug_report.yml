@@ -1,0 +1,58 @@
+name: Bug report / 问题反馈
+description: Something does not work as described / 有功能不正常
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. **Remove subscription URLs, node addresses, static IP addresses, usernames, and passwords first.**
+        这里是公开的。**请先去掉订阅链接、节点地址、静态 IP 地址、用户名和密码。**
+  - type: dropdown
+    id: system
+    attributes:
+      label: System / 系统
+      options: [Android, Windows, macOS]
+    validations:
+      required: true
+  - type: input
+    id: system-version
+    attributes:
+      label: System version / 系统版本
+      placeholder: Android 16, Windows 11 24H2, macOS 15.5
+    validations:
+      required: true
+  - type: input
+    id: flow-version
+    attributes:
+      label: Flow version / Flow 版本
+      description: Shown in Settings / 在「设置」里可以看到
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 操作步骤
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected / 实际结果和预期结果
+      description: Include the exact message shown / 请写上界面提示的原文
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / 日志
+      description: "Optional. Windows: %LOCALAPPDATA%\\Flow\\flow.log. macOS: /Library/Application Support/Flow/flow.log / 选填"
+      render: text
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Confirm / 确认
+      options:
+        - label: I removed private information from the text, log, and screenshots / 文字、日志和截图里的隐私信息已经去掉
+          required: true

@@ -29,6 +29,8 @@ public final class Pairing {
     static final int QUICK_MILLIS = 2500;
     /** 有一个能用以后再等一会儿，好挑到更快的。 */
     static final int GRACE_MILLIS = 1500;
+    /** 连着的时候，别的节点快这么多毫秒以上才换过去，免得差不多快的来回跳。 */
+    static final int TOLERANCE = 50;
     /** 核心最多同时测 50 个，留几个给单独的检查。 */
     private static final int THREADS = 40;
     /** 查原因时同时查几个节点。 */
@@ -63,6 +65,8 @@ public final class Pairing {
     }
 
     static volatile List<Pair> pairs = new ArrayList<Pair>();
+    /** 已经连上了。刚启动时直接用最低的，连上以后才看 TOLERANCE。 */
+    static volatile boolean live;
     /** 用户在等结果：启动，或者自己点了测速。自动重测时不算。 */
     static volatile boolean busy;
     /** 正在自动重测或后台补测。界面上不转圈，只是先不重新排序。 */
@@ -149,6 +153,29 @@ public final class Pairing {
         Pair best = null;
         for (Pair p : list) if (p.works() && (best == null || p.delay < best.delay)) best = p;
         return best;
+    }
+
+    /** 该用哪个：now 是正在用的，它还通，而且没有别的快 TOLERANCE 以上，就接着用它；否则用最低的。 */
+    static Pair prefer(List<Pair> list, String now) {
+        Pair best = best(list);
+        for (Pair p : list) if (p.name.equals(now) && p.works() && p.delay - best.delay < TOLERANCE) return p;
+        return best;
+    }
+
+    /** 核心的自动择优现在用的是哪个节点。没连着，或者问不到，是 null。 */
+    static String current() throws InterruptedException {
+        if (!live) return null;
+        try {
+            JSONObject list = (JSONObject) Core.call("proxy.list", null, 10);
+            JSONObject auto = list.getJSONObject("proxies").optJSONObject(ChainConfig.AUTO);
+            String now = auto == null ? "" : auto.optString("now", "");
+            if (now.startsWith(ChainConfig.COPY_PREFIX)) return now.substring(ChainConfig.COPY_PREFIX.length());
+            return chained || now.isEmpty() ? null : now;
+        } catch (InterruptedException stop) {
+            throw stop;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 有没有能用的。need 是固定的节点，只有它通了才算；空串是哪个都行。 */
@@ -302,11 +329,11 @@ public final class Pairing {
     }
 
     /**
-     * 让核心用列表里延时最低的那个。不能让它自己挑：它会另外再测，结果和界面上的对不上。
+     * 告诉核心用哪个（见 prefer）。不能让它自己挑：它会另外再测，结果和界面上的对不上。
      * 指定的这个断了，核心会自动换到别的能用的。
      */
     private static void choose() throws InterruptedException {
-        Pair best = best();
+        Pair best = prefer(pairs, current());
         try {
             Core.call("proxy.select", new JSONObject().put("group-name", ChainConfig.AUTO)
                     .put("proxy-name", best == null ? "" : target(best.name)), 10);

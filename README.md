@@ -4,7 +4,7 @@
 
 # Flow
 
-Chain proxy client with a fixed static IP exit, for Android, Windows, and macOS
+A chain proxy client that links your proxy node to your own static IP
 
 [![Release](https://img.shields.io/github/v/release/NIXNAUG/Flow)](https://github.com/NIXNAUG/Flow/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
@@ -16,27 +16,40 @@ English | [中文](README_ZH.md)
 
 </div>
 
-Flow links your proxy nodes and your own static IP into one chain. Whichever node you use, websites see the same IP:
+> [!IMPORTANT]
+> **Flow is only a client.** It does not provide proxy nodes, subscriptions, static IPs, or any network service, and the project runs no servers. You bring your own and are responsible for using them lawfully. See [Acceptable Use](AUP.md).
+
+**[Download](#download-and-verify)** · [Quick start](#quick-start) · [Routing and limits](#routing-and-limits) · [Privacy](#privacy-and-network-activity) · [Troubleshooting](#troubleshooting) · [Building](#building-and-contributing)
+
+## What Flow Is and Is Not
 
 ```text
 Your device → Proxy node → Your static IP → Website
 ```
 
+Whichever proxy node you use, websites see the address of your static IP.
+
 It is for you if:
 
-- You need a fixed exit IP that does not change with the node
-- You would rather lose access for a moment than have traffic leave from another IP when the chain drops
+- You need an exit IP that does not change with the node
+- You would rather lose access for a while than have traffic leave from another IP when the chain drops
 - You want the same exit on your phone and computer
 
-Flow is only a client. **It does not provide nodes or static IPs.** You need:
+You need:
 
-- A proxy subscription, or your own proxy nodes
-- A static IP (SOCKS5 or HTTP proxy). Flow also works without one; the exit is then the proxy node's IP
+- A subscription, or your own proxy nodes
+- A static IP that accepts SOCKS5 or HTTP proxy connections. This is optional; without one, the exit is the proxy node's IP
 
-![macOS version](docs/mac.png)
+Flow is not:
+
+- A VPN provider or a reseller. No node, subscription, or provider is built in or recommended
+- An anonymity tool. Your static IP provider and the websites you sign in to can still identify you
+- A way into a company network, or a guarantee that any particular site or service will be reachable
+
+![macOS version, sample data](docs/mac.png)
 
 <details>
-<summary><b>More screenshots: Windows, Android</b></summary>
+<summary><b>More screenshots: Windows, Android (sample data)</b></summary>
 
 ![Windows version](docs/windows.png)
 
@@ -46,230 +59,266 @@ Flow is only a client. **It does not provide nodes or static IPs.** You need:
 
 </details>
 
-**Contents**: [Features](#features) · [Download and Install](#download-and-install) · [Getting Started](#getting-started) · [How Traffic Is Routed](#how-traffic-is-routed) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy) · [Building](#building) · [Feedback and Contributing](#feedback-and-contributing)
+## Download and Verify
 
-## Features
+[GitHub Releases](https://github.com/NIXNAUG/Flow/releases/latest) is the only official source. Files from anywhere else, such as file-sharing sites or chat groups, are not official.
 
-- **Fixed exit**: Switching nodes does not change your IP. Fill in the static IP field by field, paste a full string, or scan a QR code.
-- **Automatic route selection**: Each proxy node is tested together with the static IP. The lowest-latency route is used by default, or you can pin one. Routes are re-tested about every 5 minutes while connected; on Android only while the screen is on.
-- **Fail closed**: If the chain drops, traffic is blocked until it recovers. It does not fall back to the node's IP or a direct connection.
-- **Covers every app**: The virtual adapter is on by default, so all apps on the device use the chain without separate setup.
-- **Import options**: Subscription URLs, proxy URIs, QR codes, local files, and manual entry. Multiple profiles can be saved.
-- **Hotspot sharing (Android)**: Devices connected to the phone's hotspot can use the chain, without root. See [Hotspot Sharing](docs/hotspot.md).
-- **Exit information**: Country, location, ISP, ASN, and time zone of the exit IP.
-- **Interface**: English and Chinese, light and dark. Follows the system by default. The same interface on all three platforms.
+| System | File | Requirements | Architecture |
+|---|---|---|---|
+| Android | `Flow-<version>.apk` | Android 8.0 or later | 64-bit ARM |
+| Windows | `Flow-Setup-<version>.exe` | Windows 10 or later, administrator rights | x64 |
+| macOS | `Flow-<version>.dmg` | macOS 13 or later | Apple silicon only |
 
-Supported protocols: Shadowsocks, ShadowsocksR, VMess, VLESS, Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, SOCKS5, HTTP / HTTPS, Snell, WireGuard, Mieru, SSH.
+Tested on Android 16 and 17, and on a beta of macOS 27.4. Other versions that meet the requirements have not been tested one by one.
 
-## Download and Install
+### 1. Check the file
 
-Get the latest version from [Releases](https://github.com/NIXNAUG/Flow/releases/latest).
+Calculate the SHA-256 of the file and compare it with the one shown next to the file on the release page, or in `SHA256SUMS`:
 
-| System | File | Requirements |
-|---|---|---|
-| Android | `Flow-<version>.apk` | Android 8.0 or later, 64-bit ARM |
-| Windows | `Flow-Setup-<version>.exe` | Windows 10 or later, 64-bit (x64), administrator rights |
-| macOS | `Flow-<version>.dmg` | macOS 13 or later, Apple silicon (Intel is not supported) |
+```powershell
+# Windows PowerShell
+Get-FileHash .\Flow-Setup-<version>.exe
+```
 
-The Windows and macOS packages do not have a paid code signature, so the system blocks them the first time. Make sure the file came from this repository, then follow the steps below.
+```bash
+# macOS or Linux
+shasum -a 256 Flow-<version>.dmg
+```
 
-### Android
+If they differ, delete the file and download it again. A match means the file is the one published here; it is not a substitute for a code signature.
 
-Open the APK to install it. When asked, allow your browser or file manager to install apps. Tested on Android 16 and 17.
-
-### Windows
-
-1. Run the installer. If you see "Windows protected your PC", click **More info**, then **Run anyway**.
-2. Windows asks for administrator rights each time Flow opens, because creating the virtual adapter requires them.
-
-### macOS
-
-1. Open the DMG, drag Flow to **Applications**, and open it from there.
-2. If macOS blocks it, open **System Settings → Privacy & Security** and click **Open Anyway** at the bottom.
-3. Enter your password to install the background service that creates the virtual adapter. You do not need to enter it when opening Flow or restarting later, only after an update.
-
-Tested on macOS 27.
-
-## Getting Started
-
-1. Quit other VPN and proxy apps.
-2. Open **Config** and add a subscription or node under **Proxies**.
-3. Enter the exit under **Static IP**, or leave it empty.
-4. Return to **Dashboard** and tap the start button. On Android, allow the VPN connection the first time.
-
-Once connected, the dashboard shows the exit IP and its location. Check that it is your static IP. If no route works, Flow does not connect and tells you whether the proxy nodes or the static IP is at fault.
-
-The static IP can be pasted in any of these forms:
+The APK is signed. From 26.4.1, releases use the certificate below, which you can check with `apksigner verify --print-certs`:
 
 ```text
-IP:port:user:password
-user:password@IP:port
-socks5://user:password@IP:port
-https://user:password@IP:port
+SHA-256: 5a8fd338122de2bec04cbaf8a814915693cb7901028f1de06841b4c668324430
 ```
 
-Proxy URIs such as `ss://`, `vmess://`, `vless://`, and `trojan://` also work as the exit.
+Versions 26.1 to 26.4 were signed with an earlier key (`14bdaf8a…36a4a1`) that is no longer in use. To move from one of them to 26.4.1 or later, write down your subscription URLs and static IP, uninstall the old version, then install the new one.
 
-## How Traffic Is Routed
+The Windows and macOS packages are **not** signed with a paid certificate, and the macOS package is not notarized. The system therefore warns you the first time. Continue only after the SHA-256 matches. You can also [build Flow yourself](docs/building.md) and [compare the result](docs/building.md#reproducible-builds).
 
-```mermaid
-flowchart LR
-    A[Local apps] -->|Virtual adapter| C[Flow]
-    B[Hotspot devices<br>Android only] --> C
-    C --> D[Proxy node]
-    D --> E[Static IP]
-    E --> F[Website]
+### 2. Install
+
+- **Android**: Open the APK. When asked, allow your browser or file manager to install apps.
+- **Windows**: Run the installer. If "Windows protected your PC" appears and the SHA-256 matches, click **More info**, then **Run anyway**. Flow asks for administrator rights each time it opens, because creating the virtual adapter needs them.
+- **macOS**: Open the disk image, drag Flow to **Applications**, and open it from there. If macOS blocks it and the SHA-256 matches, open **System Settings** → **Privacy & Security** and click **Open Anyway**. Then enter your password to install the background service that creates the virtual adapter. You are asked again after an update, but not after a restart.
+
+## Quick Start
+
+Flow starts empty: no nodes are included.
+
+1. Quit other VPN and proxy apps.
+2. Open **Config** and add your subscription or node under **Proxies**.
+3. Enter your exit under **Static IP**, or leave it empty.
+4. Go back to **Dashboard** and tap the start button. On Android, allow the VPN connection the first time.
+5. Check that the exit IP on the dashboard is your static IP.
+
+If no route works, Flow does not connect and tells you whether the proxy nodes or the static IP is the problem.
+
+The static IP can be typed in, scanned, or pasted in any of these formats:
+
+```text
+203.0.113.10:1080:username:password
+username:password@203.0.113.10:1080
+socks5://username:password@203.0.113.10:1080
+https://username:password@203.0.113.10:443
 ```
 
-With a static IP set:
-
-| Traffic | Handling |
-|---|---|
-| LAN addresses, `.local`, `.lan` | Direct |
-| All other destinations | Proxy node → Static IP |
-| DNS queries | DoH through the chain (`1.1.1.1`, `8.8.8.8`) |
-| QUIC (UDP 443) | Rejected; browsers fall back to TCP |
-| UDP not supported by the static IP | Rejected |
-| Any traffic while the chain is down | Rejected until the chain recovers |
-
-### What Fail Closed Covers
-
-- Only traffic that enters Flow. With the virtual adapter off, apps that do not use the proxy connect directly.
-- When Flow is stopped, quits, or closes unexpectedly, the device goes back to its direct connection. On macOS, if the background service exits unexpectedly, it restarts by itself and blocks traffic before reconnecting, with a brief gap before the restart. On Android, you can turn on **Always-on VPN** and **Block connections without VPN** for Flow in the system's VPN settings. The phone then has no internet access while Flow is stopped.
-- While apps are using the network, **Disconnected** usually appears within 15 seconds after the chain drops. When nothing is using the network, it appears at the next re-test, which may take a few minutes; the macOS version checks about every 30 seconds. Traffic is blocked from the moment it drops.
-- If a new subscription or setting is invalid, Flow keeps using the previous configuration and shows a message. It does not disconnect.
-
-### Turning Off the Virtual Adapter
-
-The virtual adapter is on by default, and every app on the device uses the chain. When it is turned off on the **Dashboard**:
-
-- **Android**: Only apps whose proxy is set to `127.0.0.1:7890` (HTTP or SOCKS5) use the chain. Other apps use the phone's own connection. Hotspot sharing is not affected.
-- **Windows and macOS**: Flow uses the system proxy instead. Browsers and other apps that follow the system proxy use the chain; the rest connect directly. The previous system proxy settings are restored when Flow stops or quits.
-
-## Notes for Windows
-
-- Closing the window keeps Flow running in the notification area. Left-click the icon to open the window; right-click it to see the status, start, stop, or quit. To quit on close instead, turn off **Keep running when closed** in **Settings**.
-- Only one proxy app can use a virtual adapter at a time. Quit Clash Verge or similar apps before starting Flow.
-- If port `7890` is taken, Flow uses another one. When the virtual adapter is off, the port in use is shown under **Virtual Adapter (TUN)** on the **Dashboard**.
-
-## Notes for macOS
-
-- Closing the window keeps Flow running in the menu bar, still connected. Use the menu bar icon to open, stop, or quit.
-- The proxy runs in a background service. If the window exits unexpectedly, the proxy is not affected. If the service exits unexpectedly, it restarts by itself, blocks traffic first, and then reconnects.
-- Quit other VPN and proxy apps before starting Flow.
-- To uninstall, click **Remove background service** in **Settings**, then move Flow to the Trash. Your profiles and static IP stay in `/Library/Application Support/Flow`.
-
-## Troubleshooting
+Node links such as `ss://`, `vmess://`, `vless://`, and `trojan://` also work as the exit.
 
 <details>
-<summary><b>Company or school internal sites do not open while Flow is on</b></summary>
+<summary><b>Supported protocols</b></summary>
 
-Internal hostnames are usually known only to the internal DNS server, while Flow sends DNS queries through the chain, so they cannot be resolved. Private IP addresses such as `10.x` and `192.168.x` still open directly. If a site is only reachable by name, stop Flow first.
-
-Flow only changes the exit IP. It does not replace a company VPN for reaching an internal network.
+Shadowsocks, ShadowsocksR, VMess, VLESS, Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, SOCKS5, HTTP / HTTPS, Snell, WireGuard, Mieru, SSH.
 
 </details>
 
-<details>
-<summary><b>Hotel or airport Wi-Fi does not work after connecting</b></summary>
+## Routing and Limits
 
-These networks usually require signing in on a web page first. Stop Flow, sign in, then start it again.
+With a static IP set and the virtual adapter on:
+
+| Traffic | What happens |
+|---|---|
+| LAN addresses, `.local`, `.lan` | Direct |
+| Everything else | Proxy node → static IP |
+| DNS queries | DNS over HTTPS through the chain (`1.1.1.1`, `8.8.8.8`) |
+| QUIC (UDP 443) | Rejected; browsers switch to TCP |
+| Other UDP | Through the chain; rejected if the static IP does not support UDP |
+| IPv6 | Taken over by the virtual adapter, so it does not go around the chain |
+| Anything while the chain is down | Blocked until the chain recovers |
+
+### Fail closed: what it covers
+
+When the chain drops, Flow blocks traffic. It does not switch to the node's IP or to a direct connection.
+
+It covers only traffic that enters Flow while Flow is running. It does **not** cover:
+
+- **Flow stopped, quit, or closed unexpectedly.** The device goes back to a direct connection. On macOS the background service restarts by itself and blocks traffic before reconnecting, with a brief gap before it is back. On Android you can turn on **Always-on VPN** and **Block connections without VPN** for Flow in the system settings; the phone then has no network while Flow is stopped.
+- **The virtual adapter turned off.** Apps that do not use the proxy connect directly.
+- **LAN traffic**, which is always direct.
+
+The message can come later than the block. While apps are using the network, **Disconnected** usually appears within about 20 seconds. When nothing is using the network, it appears at the next re-test, which can take a few minutes; macOS checks about every 30 seconds.
+
+If a new subscription or setting is invalid, Flow keeps using the previous one and shows a message.
+
+### Virtual adapter
+
+It is **on** by default. If you turn it off on the dashboard:
+
+| System | Goes through the chain | Everything else |
+|---|---|---|
+| Android | Apps whose proxy is set to `127.0.0.1:7890` (HTTP or SOCKS5) | Uses the phone's own network |
+| Windows, macOS | Apps that follow the system proxy, such as most browsers | Connects directly |
+
+The original system proxy settings are restored when you stop or quit. Flow's port listens on `127.0.0.1` only and has no password, so other programs on the same device can use it.
+
+### Automatic route selection
+
+- Each proxy node is tested together with the static IP. On connecting, Flow uses the fastest route found.
+- While connected, all routes are re-tested about every 5 minutes; on Android only while the screen is on.
+- Flow switches only when another route is at least 50 ms faster, or when the current one fails. A route that is slow but still works is not treated as down.
+- To always use one node, pin it on the **Proxies** page. If it fails, Flow blocks traffic instead of switching.
+
+### Hotspot sharing (Android only)
+
+Devices on the phone's hotspot can use the chain, without root. It is **off** by default. Anyone on your hotspot then uses your static IP, so set a strong hotspot password. Auto mode also needs wireless debugging. See [Hotspot Sharing](docs/hotspot.md).
+
+## Privacy and Network Activity
+
+**No telemetry, and no servers of our own.** Flow does connect to third parties, listed here in full:
+
+| Purpose | Address | Through the chain | What the other side sees |
+|---|---|---|---|
+| Adding or refreshing a subscription | The URL you enter | Direct first, then the chain if that fails. On Windows and macOS, through the chain while connected with the virtual adapter on | Your **real IP** when direct, and the subscription URL |
+| Latency tests | `www.gstatic.com` | Yes. If every route fails, nodes are also tested without the static IP | The static IP, or the node's IP |
+| DNS | `1.1.1.1`, `8.8.8.8` | Yes | The static IP and the hostnames looked up |
+| Resolving proxy node hostnames | `223.5.5.5`, `1.1.1.1` | **No** | Your **real IP** and the hostnames of your nodes |
+| Resolving LAN hostnames | System DNS, `223.5.5.5` | **No** | Your **real IP** and the hostnames looked up |
+| Exit IP lookup | `api.ip.sb`, `ipwho.is`, `ipapi.co`, `ipinfo.io`, `api.ipify.org`, in order until one answers | Yes | The static IP |
+| Update check, can be turned off | GitHub | Yes while connected, direct if that fails or when not connected | The static IP, or your **real IP** when direct |
+
+Without a static IP, read "static IP" in this table as the proxy node's IP. Your proxy node's provider always sees your real IP.
+
+Subscriptions, nodes, and credentials stay on the device. So do the log, which on Windows and macOS includes the hostnames of failed connections, and a cache of hostnames you have visited. [Privacy](PRIVACY.md) explains where they are and how to delete them.
+
+## Platform Notes
+
+**Android**
+
+- Some systems freeze apps in the background. Allow Flow to run in the background and to start automatically.
+- If Flow was running when the phone was turned off, it reconnects after a restart.
+
+**Windows**
+
+- Closing the window leaves Flow running in the notification area. Right-click the icon to stop or quit. You can turn this off in **Settings**.
+- If port `7890` is in use, Flow picks another. The dashboard shows it when the virtual adapter is off.
+
+**macOS**
+
+- Closing the window leaves Flow running in the menu bar. Click the icon to open, stop, or quit.
+- The proxy runs in the background service, so it keeps running if the window closes unexpectedly.
+- To uninstall, click **Remove background service** in **Settings**, then move Flow to the Trash. Your subscriptions and static IP stay in `/Library/Application Support/Flow` until you delete that folder.
+
+## Troubleshooting
+
+> [!CAUTION]
+> Before sharing a screenshot or log, remove subscription URLs, static IP addresses, usernames, and passwords.
+
+<details>
+<summary><b>"Disconnected" keeps appearing</b></summary>
+
+**Cause**: The network, the proxy node, or the static IP is unstable. The message says which one failed.
+
+**Fix**: If you pinned a node, pick another or go back to automatic. If the static IP cannot be reached, check that it has not expired and ask the provider about connection limits. If no node works, stop Flow, check that the network works, then refresh the subscription.
 
 </details>
 
 <details>
 <summary><b>"Proxy nodes work, but none can reach your static IP"</b></summary>
 
-Check the static IP type, address, port, username, and password, and make sure it has not expired. Some providers restrict the source region; try a proxy node in another region.
+**Cause**: The static IP details are wrong, it has expired, or the provider restricts where connections come from.
+
+**Fix**: Check the type, address, port, username, and password. Then try a node in another region.
 
 </details>
 
 <details>
 <summary><b>The lowest-latency route is not being used</b></summary>
 
-A node may be pinned. Open **Proxies** and tap **Auto lowest latency route** to go back to automatic selection.
+**Cause**: A node is pinned, or the difference is under 50 ms, in which case Flow stays on the current route.
+
+**Fix**: If a node is pinned, open **Proxies** and tap **Auto lowest latency route**.
 
 </details>
 
 <details>
-<summary><b>Some nodes from my subscription are missing</b></summary>
+<summary><b>Company or school internal sites do not open</b></summary>
 
-Nodes with words such as "Traffic", "Expire", "Reset", or "Website" in their names are treated as provider notices and are not listed. Nodes named after reserved names of the proxy core, such as `DIRECT`, `REJECT`, or `GLOBAL`, are not listed either.
+**Cause**: Internal names are usually known only to the internal DNS, and Flow's DNS queries go through the chain.
 
-</details>
-
-<details>
-<summary><b>Android: the connection drops in the background</b></summary>
-
-Some systems freeze background apps. Allow Flow to run in the background and enable its autostart permission in system settings.
+**Fix**: Use the internal IP, such as `10.x` or `192.168.x`, which connects directly. If you need the name, stop Flow first. Flow does not replace a company VPN.
 
 </details>
 
 <details>
-<summary><b>Android: no pairing notification, or the hotspot could not route through the proxy</b></summary>
+<summary><b>Hotel or airport Wi-Fi does not work</b></summary>
 
-See [Hotspot Sharing](docs/hotspot.md#troubleshooting).
+**Cause**: These networks need you to sign in on a web page first.
 
-</details>
-
-<details>
-<summary><b>Windows: another proxy app's virtual adapter is active</b></summary>
-
-Two virtual adapters compete for the same traffic. Quit the other proxy app or turn off its TUN mode, then start Flow.
+**Fix**: Stop Flow, sign in, then start it again.
 
 </details>
 
 <details>
-<summary><b>Windows: the virtual adapter did not start</b></summary>
+<summary><b>Some nodes from the subscription are missing</b></summary>
 
-Check the log at `%LOCALAPPDATA%\Flow\flow.log`. Security software blocking the adapter driver is a common cause.
+**Cause**: Entries whose names contain words such as "Traffic", "Expire", "Reset", or "Website" are treated as notices, not nodes. Names reserved by the proxy core, such as `DIRECT`, `REJECT`, and `GLOBAL`, are also hidden.
+
+**Fix**: If one of them is a real node, add it manually under another name.
 
 </details>
 
-## Privacy
+<details>
+<summary><b>Android: disconnects in the background, or the hotspot does not work</b></summary>
 
-Flow has no servers of its own and collects no data. Subscriptions, nodes, and the static IP stay on the device: in the app's private storage on Android, excluded from system backup, in `%LOCALAPPDATA%\Flow` on Windows, and in `/Library/Application Support/Flow` on macOS, readable by administrators only.
+For background disconnects, see [Platform Notes](#platform-notes). For the hotspot, see [Hotspot Sharing](docs/hotspot.md#troubleshooting).
 
-Besides forwarding your traffic, Flow connects to the network only for the following:
+</details>
 
-| Purpose | Address | Through the chain |
-|---|---|---|
-| Updating subscriptions | The URLs you enter | Direct first, then through the chain if that fails. The subscription provider sees your real IP. On Windows and macOS, it goes through the chain while connected with the virtual adapter on |
-| Latency tests | `www.gstatic.com` | Yes. When every route fails, proxy nodes are also tested without the static IP to find out which side is at fault |
-| DNS | `1.1.1.1`, `8.8.8.8` | Yes |
-| Resolving proxy node and LAN hostnames | `223.5.5.5`, `1.1.1.1`, system DNS | No |
-| Exit IP lookup | `api.ip.sb`, `ipwho.is`, `ipapi.co`, `ipinfo.io`, `api.ipify.org`, tried in order | Yes |
-| Update check | GitHub; can be turned off | Yes while connected, direct if that fails |
+<details>
+<summary><b>Windows: another proxy app's virtual adapter is active, or the adapter did not turn on</b></summary>
 
-The Windows and macOS logs stay on the device and record the hostnames of failed connections.
+**Cause**: Two virtual adapters compete for traffic, or security software blocked the adapter driver.
 
-## Building
+**Fix**: Quit the other proxy app or turn off its TUN mode, then start Flow. If it still fails, look at the log: `%LOCALAPPDATA%\Flow\flow.log`.
 
-See [Building and Project Layout](docs/building.md).
+</details>
 
-## Feedback and Contributing
+## Building and Contributing
 
-Report problems and suggestions in [Issues](https://github.com/NIXNAUG/Flow/issues), with your system version, Flow version, and the steps to reproduce. **Remove subscription URLs and static IP credentials from screenshots and logs first.**
-
-Pull requests are welcome. All three platforms share one interface, so keep each of them in mind when changing `assets/index.html`. After changing `windows/`, run the [tests](docs/building.md#windows).
+- [Building and Project Layout](docs/building.md): prerequisites, commands, tests, and reproducible builds
+- [Contributing](CONTRIBUTING.md): reporting problems and pull requests
+- [Security](SECURITY.md): report vulnerabilities privately, not in a public issue
 
 ## License and Credits
 
-Flow is released under [GPL-3.0](LICENSE). The proxy core is [mihomo](https://github.com/MetaCubeX/mihomo), taken from FlClash 0.9.5.
+Flow is released under [GPL-3.0](LICENSE). The source of each release is its tag in this repository.
 
-| Project | License | Used for |
-|---|---|---|
-| [FlClash](https://github.com/chen08209/FlClash) 0.9.5 | GPL-3.0 | Proxy core `libclash.so` and its Java interface on Android, unmodified; the Windows and macOS versions compile in the same version of [mihomo](https://github.com/chen08209/Clash.Meta) |
-| [jsQR](https://github.com/cozmo/jsQR) 1.4.0 | Apache-2.0 | QR code recognition, unmodified |
-| [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) 1.6.22 | MIT | Flag icons |
-| [go-webview2](https://github.com/jchv/go-webview2) | MIT | Window on Windows |
-| [Wintun](https://www.wintun.net/) | See its license | Virtual adapter driver on Windows, bundled with mihomo |
-| [prism_ui](https://github.com/chen08209/prism_ui) | GPL-3.0 | Navigation bar animation parameters |
-| [Shizzi](https://github.com/carlelieser/shizzi) | MIT | Hotspot approach |
-| [v2rayNG #5903](https://github.com/2dust/v2rayNG/pull/5903) | GPL-3.0 | Hotspot approach |
+| Component | Version | License | Used for |
+|---|---|---|---|
+| [mihomo, FlClash fork](https://github.com/chen08209/Clash.Meta/tree/fea29264f541cba170bb8b7dda84697aa1dbcc3b) | commit `fea29264f541` | GPL-3.0 | Proxy core. Compiled from source on Windows and macOS |
+| [FlClash](https://github.com/chen08209/FlClash/tree/v0.9.5) | 0.9.5 | GPL-3.0 | On Android, its prebuilt core `libclash.so` and Java interface, unmodified. FlClash 0.9.5 uses the mihomo commit above |
+| [Wintun](https://www.wintun.net/) | Bundled with sing-tun 0.4.29 | [Prebuilt binaries license](third/wintun/LICENSE) | Virtual adapter driver on Windows |
+| [jsQR](https://github.com/cozmo/jsQR) | 1.4.0 | [Apache-2.0](third/jsqr/LICENSE) | QR code recognition, unmodified |
+| [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) | 1.6.22 | [MIT](third/country-flag-icons/LICENSE) | Flag icons |
+| [go-webview2](https://github.com/jchv/go-webview2) | See [go.mod](go.mod) | MIT | Window on Windows |
 
-The full license texts of the bundled components are in [THIRD_PARTY.txt](assets/THIRD_PARTY.txt), also available in the app under **Settings** → **Third-party licenses**.
+[THIRD_PARTY.txt](assets/THIRD_PARTY.txt) lists every bundled component with its version and full license text. It is also in the app under **Settings** → **Third-party licenses**.
 
-The wireless debugging pairing and connection protocols are implemented from AOSP adb and BoringSSL SPAKE2.
+Also drawn on: navigation bar animation parameters from [prism_ui](https://github.com/chen08209/prism_ui) (GPL-3.0); the hotspot approach of [Shizzi](https://github.com/carlelieser/shizzi) (MIT) and [v2rayNG #5903](https://github.com/2dust/v2rayNG/pull/5903) (GPL-3.0); and the wireless debugging protocols of AOSP adb and BoringSSL SPAKE2.
 
-Comply with the laws and regulations that apply where you use it.
+Flow is an independent project. It is not affiliated with or endorsed by the projects and companies named here, and their names and trademarks belong to their owners.
+
+## Compliance
+
+Follow the laws that apply where you are and the terms of the services you use. Unlawful use and abuse are not allowed; see [Acceptable Use](AUP.md).

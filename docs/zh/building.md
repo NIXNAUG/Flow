@@ -60,12 +60,6 @@ powershell -ExecutionPolicy Bypass -File windows\build.ps1
 
 程序输出到 `build/Flow.exe`，安装了 NSIS 时还会生成 `build/Flow-Setup-版本号.exe`。在 Linux 或 macOS 上用 `sh windows/build.sh` 交叉编译。
 
-运行测试：
-
-```bash
-go test -tags "with_gvisor no_tailscale no_zerotier no_easytier" ./windows
-```
-
 ## macOS
 
 需要一台 Apple 芯片的 Mac、[Go](https://go.dev/dl/) 1.27 及以上和苹果命令行工具（`xcode-select --install`）。窗口部分用到系统框架，只能在 Mac 上编译。
@@ -77,6 +71,24 @@ bash macos/build.sh
 ```
 
 安装包输出到 `build/Flow-版本号.dmg`。默认使用临时签名。有苹果开发者账号时，用环境变量 `FLOW_SIGN` 指定证书，用 `FLOW_NOTARY` 指定钥匙串里的公证配置。
+
+## 测试
+
+```bash
+# Windows 和 Mac 的代码，在项目目录里运行
+go test -tags "with_gvisor no_tailscale no_zerotier no_easytier" ./windows
+
+# 安卓的连接逻辑，在电脑上用模拟的核心运行
+bash dev/service-sim/run.sh
+```
+
+两者都包含按真实时间进行的测试：断开节点或静态 IP，检查有没有流量直连。它们使用本机的假服务器，不需要节点，也不需要联网。其他脚本见 [dev/README.md](../../dev/README.md)。
+
+## 可复现构建
+
+`Flow.exe` 可以复现：源码和 Go 版本相同时，不管放在哪个目录，`windows/build.sh` 编译出的文件都一样。从 26.4.1 起，发布页的 `SHA256SUMS` 除了安装包，还会列出 `Flow.exe` 的 SHA-256，发布说明会写明 Go 版本。核对时，从对应的标签编译，再检查自己的 `build/Flow.exe`，或已安装的 `C:\Program Files\Flow\Flow.exe`。
+
+安装程序、dmg 和 apk 含有时间或签名，不能逐字节对比。apk 可以对比里面的文件。
 
 ## 实现方式
 
