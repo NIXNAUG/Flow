@@ -1,0 +1,1 @@
+package io.github.nixnaug.flow; class LocalName { static final String NAME="flow.local"; static class Link { Link(String n,byte[] a,int p){} } LocalName(java.util.List<Link> l){} void start(){} void close(){} }

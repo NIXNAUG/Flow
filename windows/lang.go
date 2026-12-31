@@ -17,3 +17,6 @@ func chinese() bool {
 	}
 	return systemChinese()
 }
+
+// dark 界面现在是不是深色。
+func dark() bool { return get().Theme == "dark" || get().Theme == "" && systemDark() }

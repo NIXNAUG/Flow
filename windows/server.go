@@ -81,7 +81,7 @@ func serve() (string, error) {
 			var args []json.RawMessage
 			_ = json.Unmarshal(body, &args)
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = io.WriteString(w, answer(call, args))
+			_, _ = io.WriteString(w, reply(call, args))
 			return
 		}
 		var data []byte
@@ -98,7 +98,11 @@ func serve() (string, error) {
 			}
 		}
 		if name == "index.html" {
-			data = []byte(strings.NewReplacer(`<title>`, `<link rel="icon" href="icon.png"><title>`,
+			root := `<html lang="zh-CN">`
+			if dark() {
+				root = `<html lang="zh-CN" class="dark">` // 不等脚本运行，第一眼就是深色
+			}
+			data = []byte(strings.NewReplacer(`<html lang="zh-CN">`, root, `<title>`, `<link rel="icon" href="icon.png"><title>`,
 				`<script src="jsqr.js">`, `<script src="bridge.js"></script><script src="jsqr.js">`).Replace(string(data)))
 		}
 		w.Header().Set("Content-Type", kindOf(name))
@@ -134,6 +138,17 @@ func yes(args []json.RawMessage) bool {
 	return b
 }
 
+// platform 告诉网页是哪种电脑，有几句文字不一样。
+func platform() string {
+	if systemName == "darwin" {
+		return "mac"
+	}
+	return "windows"
+}
+
+// reply 网页的调用交给谁。Mac 的窗口进程会换成转给后台进程。
+var reply = answer
+
 // answer 一个方法对应安卓版 MainActivity.Bridge 里的同名方法。
 func answer(call string, args []json.RawMessage) string {
 	switch call {
@@ -153,7 +168,7 @@ func answer(call string, args []json.RawMessage) string {
 			lang = "zh"
 		}
 		s := get()
-		return toJSON(node{"os": "windows", "style": s.Style, "theme": s.Theme, "lang": lang, "exit": exitForm()})
+		return toJSON(node{"os": platform(), "style": s.Style, "theme": s.Theme, "lang": lang, "exit": exitForm()})
 	case "paste":
 		return readClipboard()
 	case "toggle":
@@ -165,14 +180,14 @@ func answer(call string, args []json.RawMessage) string {
 			break
 		}
 		edit(func(s *settings) { s.Node = name })
-		engine.post(engine.pick)
+		go engine.pick()
 	case "testOne":
 		if name := text(args, 0); engine.find(name) != nil && !engine.is(func() bool { return engine.busy }) {
-			engine.post(func() { engine.testOne(name) })
+			engine.whenever(func() { engine.testOne(name) }, func() { engine.look(name) })
 		}
 	case "test":
 		if !engine.is(func() bool { return engine.busy || engine.starting }) {
-			engine.post(engine.test)
+			engine.whenever(func() { engine.test(false) }, func() { engine.look("") })
 		}
 	case "style":
 		style := text(args, 0)
@@ -272,6 +287,9 @@ func answer(call string, args []json.RawMessage) string {
 		if engine.isRunning() {
 			engine.post(func() { engine.reload(false) })
 		}
+	case "licenses":
+		data, _ := assets.Files.ReadFile("THIRD_PARTY.txt")
+		return string(data)
 	case "checkUpdate":
 		say(t("正在查新版本…", "Checking for updates…"))
 		background(func() error {
@@ -322,6 +340,10 @@ func state() node {
 	}
 	e.mu.Lock()
 	running, starting, broken, busy, problem := e.running, e.starting, e.broken, e.busy, e.problem
+	quiet, exposed := e.quiet, e.running && e.exposed != ""
+	if problem == "" && e.running {
+		problem = e.exposed
+	}
 	ip, geo, ipBusy, ipAt, since, tunOn, port := e.ip, e.geo, e.ipBusy, e.ipAt, e.since, e.tunOn, e.port
 	e.mu.Unlock()
 	if exitErr != nil && problem == "" {
@@ -357,11 +379,11 @@ func state() node {
 		lang = "zh"
 	}
 	out := node{
-		"phase": phase, "problem": problem, "broken": broken, "busy": busy, "done": e.done.Load(),
+		"phase": phase, "problem": problem, "exposed": exposed, "broken": broken, "busy": busy, "quiet": quiet, "done": e.done.Load(),
 		"nodes": len(pairs), "good": good, "tested": seen, "version": e.version.Load(), "via": now, "fixed": s.Node, "delay": delay,
 		"ip": ip, "ipBusy": ipBusy, "geo": geo, "ipAuto": s.IPAuto, "stay": s.Stay,
 		"secs": secs, "up": up, "down": down, "upTotal": upAll, "downTotal": downAll,
-		"chained": exit != nil, "server": exitLabel(exit), "exitType": exitKind(exit),
+		"chained": exit != nil || exitErr != nil, "server": exitLabel(exit), "exitType": exitKind(exit),
 		"phoneOn": tunOn, "tun": s.Tun, "port": port, "theme": s.Theme, "langSet": s.Lang, "lang": lang,
 		"ver": version, "newLater": s.UpdateLater, "autoUpdate": s.AutoUpdate, "say": said(),
 	}
@@ -457,7 +479,7 @@ func exitChanged(exit node) {
 	} else {
 		say(t("已保存，正在测延时", "Saved. Testing latency…"))
 	}
-	engine.post(func() { engine.reload(true) })
+	engine.changed()
 }
 
 // ---------- 配置列表 ----------
@@ -611,10 +633,10 @@ func switched() {
 	if !kept {
 		edit(func(s *settings) { s.Node = "" })
 	}
-	if !engine.isRunning() {
-		engine.load(nodes)
+	if !engine.isActive() {
+		engine.use(engine.match(nodes))
 	}
 	if len(nodes) > 0 {
-		engine.post(func() { engine.reload(true) })
+		engine.changed()
 	}
 }

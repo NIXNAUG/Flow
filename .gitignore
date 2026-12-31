@@ -11,3 +11,6 @@ dev/ui/*.png
 .idea/
 .vscode/
 
+*.dmg
+结果.txt
+.DS_Store

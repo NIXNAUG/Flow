@@ -6,6 +6,7 @@ public abstract class Mobile {
   public static native void startListener();
   public static native void stopListener();
   public static native void updateDns(String v);
+  public static native void setEventListener(ResultHandler h);
   public static native void resetNetwork();
   public static native void forceGC();
   public static native String getTraffic(boolean onlyProxy);

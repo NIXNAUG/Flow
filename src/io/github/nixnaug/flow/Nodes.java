@@ -27,11 +27,11 @@ final class Nodes {
         long used, total, expire;
     }
 
-    /** 正在用的那份配置里的节点。 */
+    /** 正在用的那份配置里的节点。以前存下的文件里可能有现在不要的节点，所以再过滤一遍。 */
     static JSONArray load(Context c) throws Exception {
         JSONObject profile = Profiles.current(c);
         File file = profile == null ? null : Profiles.file(c, profile.getString("id"));
-        return file != null && file.isFile() ? new JSONArray(new String(Core.read(file), "UTF-8")) : new JSONArray();
+        return file != null && file.isFile() ? ChainConfig.cleanNodes(new JSONArray(new String(Core.read(file), "UTF-8"))) : new JSONArray();
     }
 
     /** source 是订阅链接，或者直接粘贴的配置 / 节点链接。 */
@@ -129,14 +129,17 @@ final class Nodes {
         }
     }
 
+    /** 核心挨个检查，返回不合格的：index 是第几个，message 是原因。只检查，不影响正在用的配置。 */
+    static JSONArray issues(JSONArray proxies) throws Exception {
+        Object issues = Core.call("proxy.validate", new JSONObject().put("proxies", proxies), 60);
+        return issues instanceof JSONArray ? (JSONArray) issues : new JSONArray();
+    }
+
     /** 一个写错的节点会让核心拒绝整份配置，所以先逐个校验。 */
     private static JSONArray dropInvalid(JSONArray nodes) throws Exception {
-        Object issues = Core.call("proxy.validate", new JSONObject().put("proxies", nodes), 60);
+        JSONArray list = issues(nodes);
         java.util.Set<Integer> bad = new java.util.HashSet<Integer>();
-        if (issues instanceof JSONArray) {
-            JSONArray list = (JSONArray) issues;
-            for (int i = 0; i < list.length(); i++) bad.add(list.getJSONObject(i).getInt("index"));
-        }
+        for (int i = 0; i < list.length(); i++) bad.add(list.getJSONObject(i).getInt("index"));
         JSONArray kept = new JSONArray();
         for (int i = 0; i < nodes.length(); i++) if (!bad.contains(i)) kept.put(nodes.get(i));
         return ChainConfig.cleanNodes(kept);

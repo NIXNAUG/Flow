@@ -53,8 +53,15 @@ final class Prefs {
     /** 热点设备怎么走代理：auto 自动，manual 每台设备手动填，空串是还没选。 */
     String hotspotMode() { return sp.getString("hotspotMode", paired() ? "auto" : ""); }
 
-    /** 界面和通知里怎么称呼出口。 */
-    String exitWord() { return exit() == null ? Lang.t("代理", "proxy") : Lang.t("静态 IP", "static IP"); }
+    /** 界面和通知里怎么称呼出口。只是个称呼，静态 IP 读不出来时也不能因为它出错。 */
+    String exitWord() {
+        try {
+            if (exit() == null) return Lang.t("代理", "proxy");
+        } catch (IllegalStateException unreadable) {
+            // 填过，只是读不出来。
+        }
+        return Lang.t("静态 IP", "static IP");
+    }
     boolean askedBackground() { return sp.getBoolean("askedBackground", false); }
     /** 用户上次是否让代理处于开启状态，开机时据此恢复。 */
     boolean wanted() { return sp.getBoolean("wanted", false); }

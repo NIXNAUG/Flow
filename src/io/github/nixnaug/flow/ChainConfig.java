@@ -1,8 +1,11 @@
 package io.github.nixnaug.flow;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -35,13 +38,11 @@ public final class ChainConfig {
     private static final Pattern JUNK = Pattern.compile(
             "剩余|流量|到期|过期|官网|套餐|订阅|重置|客服|公告|Traffic|Expire|Reset|Website",
             Pattern.CASE_INSENSITIVE);
-    private static final Set<String> NOT_RELAY = new HashSet<String>();
-
-    static {
-        for (String t : new String[] {"direct", "reject", "reject-drop", "dns", "pass", "compatible", "rematch"}) {
-            NOT_RELAY.add(t);
-        }
-    }
+    private static final Set<String> NOT_RELAY = new HashSet<String>(Arrays.asList(
+            "direct", "reject", "reject-drop", "dns", "pass", "compatible", "rematch"));
+    /** 核心自己占用的名字，节点叫这些会让核心拒绝整份配置。 */
+    private static final Set<String> BUILT_IN = new HashSet<String>(Arrays.asList(
+            "DIRECT", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "COMPATIBLE", "GLOBAL", EXIT, AUTO));
 
     /** 静态 IP，核心认识的任何一种代理都行；null 表示用户没填，直接走机场节点。 */
     public JSONObject exit;
@@ -62,7 +63,11 @@ public final class ChainConfig {
         return ordered;
     }
 
-    /** 去掉信息节点、重名节点，以及指向不存在节点的 dialer-proxy。 */
+    /**
+     * 去掉信息节点、重名节点、和核心内置名字相同的节点，以及指向不存在节点或绕成一圈的 dialer-proxy。
+     * 绕圈的只去掉 dialer-proxy，不丢节点：出口由最后一跳决定，不会变；连不上的测延时时会被淘汰。
+     * 丢节点反而可能把别的节点正常依赖的那个也丢掉。
+     */
     public static JSONArray cleanNodes(JSONArray raw) throws JSONException {
         JSONArray kept = new JSONArray();
         Set<String> names = new HashSet<String>();
@@ -73,15 +78,31 @@ public final class ChainConfig {
             String type = node.optString("type", "").toLowerCase();
             if (name.isEmpty() || type.isEmpty() || NOT_RELAY.contains(type)) continue;
             if (JUNK.matcher(name).find() || name.startsWith(COPY_PREFIX)) continue;
-            if (name.equals(EXIT) || name.equals(AUTO) || !names.add(name)) continue;
+            if (BUILT_IN.contains(name) || !names.add(name)) continue;
             kept.put(new JSONObject(node.toString()));
         }
+        Map<String, String> next = new HashMap<String, String>();
         for (int i = 0; i < kept.length(); i++) {
             JSONObject node = kept.getJSONObject(i);
             String via = node.optString("dialer-proxy", "");
-            if (!via.isEmpty() && !names.contains(via)) node.remove("dialer-proxy");
+            if (names.contains(via)) next.put(node.optString("name"), via);
+            else node.remove("dialer-proxy");
+        }
+        for (int i = 0; i < kept.length(); i++) {
+            JSONObject node = kept.getJSONObject(i);
+            if (looped(node.optString("name"), next)) node.remove("dialer-proxy");
         }
         return kept;
+    }
+
+    /** 顺着 dialer-proxy 走，会不会回到自己。只是通向一个圈、自己不在圈里的不算。 */
+    private static boolean looped(String name, Map<String, String> next) {
+        String at = next.get(name);
+        for (int i = 0; at != null && i < next.size(); i++) {
+            if (at.equals(name)) return true;
+            at = next.get(at);
+        }
+        return false;
     }
 
     public JSONObject build(JSONArray nodes) throws JSONException {

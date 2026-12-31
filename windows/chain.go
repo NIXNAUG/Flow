@@ -14,9 +14,10 @@ const (
 	groupExit  = "出口"
 	groupAuto  = "自动择优"
 	copyPrefix = "静态ip ⇐ "
-
-	tunName = "Flow"
 )
+
+// tunName 虚拟网卡的名字，每次打开前由 pickTun 定。
+var tunName = "Flow"
 
 // 测试时会换成假网站。
 var testURL = "https://www.gstatic.com/generate_204"
@@ -28,12 +29,17 @@ var junk = regexp.MustCompile(`(?i)剩余|流量|到期|过期|官网|套餐|订
 
 var notRelay = map[string]bool{"direct": true, "reject": true, "reject-drop": true, "dns": true, "pass": true, "compatible": true, "rematch": true}
 
+// 核心自己占用的名字，节点叫这些会让核心拒绝整份配置。
+var builtIn = map[string]bool{"DIRECT": true, "REJECT": true, "REJECT-DROP": true, "PASS": true, "PASS-RULE": true, "COMPATIBLE": true, "GLOBAL": true, groupExit: true, groupAuto: true}
+
 func str(n node, key string) string {
 	s, _ := n[key].(string)
 	return s
 }
 
-// cleanNodes 去掉信息节点、重名节点，以及指向不存在节点的 dialer-proxy。
+// cleanNodes 去掉信息节点、重名节点、和核心内置名字相同的节点，以及指向不存在节点或绕成一圈的 dialer-proxy。
+// 绕圈的只去掉 dialer-proxy，不丢节点：出口由最后一跳决定，不会变；连不上的测延时时会被淘汰。
+// 丢节点反而可能把别的节点正常依赖的那个也丢掉。
 func cleanNodes(raw []node) []node {
 	kept, names := []node{}, map[string]bool{}
 	for _, n := range raw {
@@ -41,7 +47,7 @@ func cleanNodes(raw []node) []node {
 		if name == "" || kind == "" || notRelay[kind] || junk.MatchString(name) || strings.HasPrefix(name, copyPrefix) {
 			continue
 		}
-		if name == groupExit || name == groupAuto || names[name] {
+		if builtIn[name] || names[name] {
 			continue
 		}
 		names[name] = true
@@ -51,18 +57,40 @@ func cleanNodes(raw []node) []node {
 		}
 		kept = append(kept, one)
 	}
+	next := map[string]string{}
 	for _, n := range kept {
-		if via := str(n, "dialer-proxy"); via != "" && !names[via] {
+		if via := str(n, "dialer-proxy"); names[via] {
+			next[str(n, "name")] = via
+		} else {
+			delete(n, "dialer-proxy")
+		}
+	}
+	for _, n := range kept {
+		if looped(str(n, "name"), next) {
 			delete(n, "dialer-proxy")
 		}
 	}
 	return kept
 }
 
+// looped 顺着 dialer-proxy 走，会不会回到自己。只是通向一个圈、自己不在圈里的不算。
+func looped(name string, next map[string]string) bool {
+	at := next[name]
+	for i := 0; at != "" && i < len(next); i++ {
+		if at == name {
+			return true
+		}
+		at = next[at]
+	}
+	return false
+}
+
 type chain struct {
 	exit node // 静态 IP；nil 表示没填，直接走机场节点
 	port int
 	tun  bool
+	// 哪个系统、网卡叫什么，决定虚拟网卡那段怎么写。
+	system, device string
 }
 
 func (c chain) build(nodes []node) ([]byte, error) {
@@ -109,9 +137,11 @@ func (c chain) build(nodes []node) ([]byte, error) {
 		},
 		"rules": rules,
 	}
-	if c.tun {
+	if c.tun && c.system == "darwin" {
+		macTun(config, c.device)
+	} else if c.tun {
 		config["tun"] = node{
-			"enable": true, "device": tunName, "stack": "gvisor", "mtu": 1500,
+			"enable": true, "device": c.device, "stack": "gvisor", "mtu": 1500,
 			"auto-route": true, "auto-detect-interface": true,
 			// 不让流量绕过虚拟网卡，IPv6 也拦住，DNS 不走别的网卡。
 			"strict-route": true,

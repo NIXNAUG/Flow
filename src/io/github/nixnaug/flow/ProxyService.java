@@ -22,6 +22,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import com.follow.clash.core.mobile.Mobile;
+import com.follow.clash.core.mobile.ResultHandler;
 import com.follow.clash.core.mobile.TunHandler;
 import java.io.File;
 import java.net.Inet6Address;
@@ -29,12 +30,18 @@ import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * 常驻服务：本机流量走链式代理；热点一开就把代理端口开给连上来的设备，热点关掉就收回。
- * 所有状态变化都在 worker 线程上依次进行。
+ * 状态变化都在 worker 线程上依次进行；连着的时候测速和换节点在 side 上，测着也不耽误别的。
+ *
+ * 只有用户点停止，才恢复直连。运行中不管哪里出错，都接着用原来的配置，或者挡住流量，不关 VPN。
  */
 public class ProxyService extends VpnService {
     static final String START = "io.github.nixnaug.flow.START";
@@ -43,6 +50,8 @@ public class ProxyService extends VpnService {
     /** 开机恢复：没网或配对失败时隔一会儿再试，手动启动则直接报告失败。 */
     static final String RESTORE = "io.github.nixnaug.flow.RESTORE";
     static final String TEST = "io.github.nixnaug.flow.TEST";
+    /** 回到 App 时自动重测，界面上不转圈。 */
+    static final String FRESHEN = "io.github.nixnaug.flow.FRESHEN";
     /** 只测一个节点，名字放在 only 里。 */
     static final String TEST_ONE = "io.github.nixnaug.flow.TEST_ONE";
     static final String SELECT = "io.github.nixnaug.flow.SELECT";
@@ -58,7 +67,12 @@ public class ProxyService extends VpnService {
     private static final long SCAN_MILLIS = 4000;
     private static final long CONFIRM_MILLIS = 800;
     private static final long RETRY_MILLIS = 20000;
+    /** 断了以后隔多久再找一遍。亮屏时勤一点。 */
+    private static final long AGAIN_MILLIS = 10000;
     private static final long FRESH_MILLIS = 300000;
+    /** 单独测当前线路最多等多久；再过多久还没找到别的，就显示中断。 */
+    private static final int LINE_MILLIS = 3000;
+    private static final long PULSE_MILLIS = 30000;
     private static final long RETRY_MAX_MILLIS = 300000;
 
     // 给界面看的状态。
@@ -67,6 +81,10 @@ public class ProxyService extends VpnService {
     static volatile boolean broken;
     static volatile boolean phoneOn;
     static volatile String problem = "";
+    /** 连着，但手机本机的流量没有进来：没有授权，或者 VPN 被别的应用占了。 */
+    static volatile String exposed = "";
+    /** 只弹一下的提示，界面取走就清掉。 */
+    static volatile String notice = "";
     static volatile List<Hotspot> hotspots = Collections.emptyList();
     static volatile boolean nameOn;
     /** 连上的时刻（elapsedRealtime）。 */
@@ -92,14 +110,32 @@ public class ProxyService extends VpnService {
     private int retries;
     /** 核心里有我们下发的节点。 */
     private boolean applied;
+    /** 核心正在用的节点和静态 IP。新配置不能用时换回这份。 */
+    private JSONArray goodNodes;
+    private JSONObject goodExit;
+    /** 连原来的配置也换不回去，核心里现在是「全部拒绝」。 */
+    private boolean blocked;
+    private ExecutorService side;
+    private Alarm alarm = new Alarm();
+    private final AtomicBoolean checking = new AtomicBoolean();
+    /** 正在找能用的线路。 */
+    private final AtomicInteger hunting = new AtomicInteger();
+    /** 点过几次停止。 */
+    private final AtomicInteger stops = new AtomicInteger();
+    /** 已经排了下一次重测。 */
+    private boolean waiting;
+    /** 核心现在按哪个选择在走，和设置里的一样；空串是自动。 */
+    private volatile String picked = "";
+    /** 收到过核心的事件，说明能从日志里看出断没断。 */
+    private volatile boolean heard;
     private Share share;
     private LocalName localName;
     private WifiManager.MulticastLock multicast;
 
     static void send(Context c, String action) {
         Intent intent = new Intent(c, ProxyService.class).setAction(action);
-        boolean light = STOP.equals(action) || TEST.equals(action) || TEST_ONE.equals(action) || SELECT.equals(action) || HOTSPOT_OFF.equals(action)
-                || NOTE.equals(action);
+        boolean light = STOP.equals(action) || TEST.equals(action) || FRESHEN.equals(action) || TEST_ONE.equals(action)
+                || SELECT.equals(action) || HOTSPOT_OFF.equals(action) || NOTE.equals(action);
         if (light) c.startService(intent);
         else c.startForegroundService(intent);
     }
@@ -111,6 +147,7 @@ public class ProxyService extends VpnService {
         thread = new HandlerThread("proxy");
         thread.start();
         worker = new Handler(thread.getLooper());
+        side = Executors.newCachedThreadPool();
         share = new Share(this, worker, shareHost);
         Helper.wake(this);
     }
@@ -121,6 +158,8 @@ public class ProxyService extends VpnService {
         if (STOP.equals(action)) {
             prefs.put("wanted", false);
             Pairing.cancelled = true;
+            stops.incrementAndGet();
+            Pairing.hurry();
             worker.removeCallbacks(retry);
             worker.post(new Runnable() {
                 @Override public void run() {
@@ -143,10 +182,11 @@ public class ProxyService extends VpnService {
         // 在主线程按先后顺序设置：紧跟着的「停止」一定能取消这一次。
         Pairing.cancelled = false;
         if (SELECT.equals(action)) {
-            worker.post(new Runnable() {
+            // 正在启动的话，连上后会按最新的选择再设一次。
+            if (running) select();
+            else worker.post(new Runnable() {
                 @Override public void run() {
-                    if (running) select();
-                    else stopSelf(startId);
+                    if (!running && !retrying) stopSelf(startId);
                 }
             });
             return running || starting ? START_STICKY : START_NOT_STICKY;
@@ -160,27 +200,32 @@ public class ProxyService extends VpnService {
             });
             return running || starting ? START_STICKY : START_NOT_STICKY;
         }
-        if (TEST.equals(action) || TEST_ONE.equals(action)) {
+        if (TEST.equals(action) || FRESHEN.equals(action) || TEST_ONE.equals(action)) {
             final Pairing.Pair one = TEST_ONE.equals(action) ? Pairing.find(only) : null;
+            final boolean quiet = FRESHEN.equals(action);
             worker.post(new Runnable() {
                 @Override public void run() {
-                    if (one == null) test();
-                    else testOne(one);
-                    if (!running) {
+                    if (running) {
+                        if (one == null) test(quiet);
+                        else testOne(one);
+                    } else {
+                        if (!quiet) look(one);
                         idle();
-                        stopSelf(startId);
+                        if (!retrying) stopSelf(startId);
                     }
                 }
             });
             return running || starting ? START_STICKY : START_NOT_STICKY;
         }
-        if (!foreground()) {
+        if (!foreground() && !running) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
         final boolean hotspot = HOTSPOT_ON.equals(action);
         // 先记下，配对的时候界面就能显示「正在打开热点」。停止会清掉它。
         if (hotspot) Share.wish = Share.OPENING;
+        // 没连接时正在看延时：让开，先启动。
+        if (!running && !starting) Pairing.hurry();
         final boolean restore = !START.equals(action) && !RELOAD.equals(action) && !hotspot;
         // 系统设置里开了「始终开启的 VPN」，等于一直要求连着。
         if (SERVICE_INTERFACE.equals(action)) prefs.put("wanted", true);
@@ -188,7 +233,7 @@ public class ProxyService extends VpnService {
             @Override public void run() {
                 if (running) {
                     if (hotspot) share.turnOn();
-                    else if (!reload()) stopSelf(startId);
+                    else reload();
                     return;
                 }
                 // 上一次连接刚失败或被停止，不再为了热点自动重来。
@@ -229,6 +274,7 @@ public class ProxyService extends VpnService {
         starting = true;
         broken = false;
         problem = "";
+        int stop = stops.get();
         try {
             foreground();
             Core.init(this);
@@ -236,9 +282,13 @@ public class ProxyService extends VpnService {
             if (network != null) sendDns(connectivity.getLinkProperties(network));
             hotspots = Hotspot.find(connectivity);
             pendingKey = Hotspot.key(hotspots);
-            configure();
             // 先配对再接管流量：一个都配不上就不连接，手机和热点都不动。
-            pair();
+            int changes;
+            do {
+                changes = Pairing.changes.get();
+                configure();
+            } while (!pair() && !stopped(stop));
+            if (stopped(stop)) throw new InterruptedException(Lang.t("已取消", "Cancelled"));
             Mobile.startListener();
             running = true;
             since = SystemClock.elapsedRealtime();
@@ -248,170 +298,364 @@ public class ProxyService extends VpnService {
             startPhone();
             serveName();
             watch();
+            listen(true);
             share.start();
             note();
             worker.postDelayed(freshen, FRESH_MILLIS / 5);
+            worker.postDelayed(pulse, PULSE_MILLIS);
+            // 启动的这一会儿里，静态 IP、节点或选择又变了。
+            if (changes != Pairing.changes.get()) reload();
+            else if (!picked.equals(prefs.node())) select();
+            fill();
             return true;
         } catch (Throwable e) {
             Log.w(TAG, "start", e);
             // 连核心装不进来这类错误也要显示出来，不能让 App 直接闪退。
             shutdown();
-            problem = Pairing.cancelled ? "" : Lang.t("没有连接。", "Not connected. ") + message(e);
+            problem = stopped(stop) ? "" : Lang.t("没有连接。", "Not connected. ") + message(e);
             return false;
         } finally {
             starting = false;
         }
     }
 
-    private void pair() throws Exception {
-        int good = Pairing.run();
-        if (Pairing.cancelled) throw new InterruptedException(Lang.t("已取消", "Cancelled"));
-        if (good == 0) throw new IllegalStateException(Pairing.diagnose());
-        String fixed = prefs.node();
-        Pairing.Pair chosen = fixed.isEmpty() ? null : Pairing.find(fixed);
-        if (chosen != null && chosen.delay <= 0) {
-            throw new IllegalStateException(Lang.t("你固定的节点「" + fixed + "」不通。可以换一个，或改回自动择优",
-                    "Pinned node \"" + fixed + "\" is unreachable. Pick another or switch back to Auto"));
-        }
+    /** 启动到一半，用户点了停止。 */
+    private boolean stopped(int before) {
+        return Pairing.cancelled || stops.get() != before;
     }
 
-    /** 重新配对。运行中失败也不断开：断开等于让流量改走直连，此时核心会挡住流量直到恢复。 */
-    private void test() {
-        try {
-            if (!running) {
-                Core.init(this);
-                Network now = connectivity.getActiveNetwork();
-                if (now != null) sendDns(connectivity.getLinkProperties(now));
-                configure();
-            }
-            int good = Pairing.run();
-            if (Pairing.cancelled) return;
-            String fixed = prefs.node();
-            Pairing.Pair chosen = fixed.isEmpty() ? null : Pairing.find(fixed);
-            boolean ok = good > 0 && (chosen == null || chosen.delay > 0);
-            if (running) {
-                boolean wasBroken = broken;
-                broken = !ok;
-                if (ok) {
-                    problem = "";
-                    worker.removeCallbacks(retest);
-                    if (wasBroken && (exitIp.isEmpty() || exitFailed)) {
-                        exitIp = "";
-                        exitGeo = "";
-                        exitFailed = false;
-                    }
-                } else {
-                    problem = good == 0
-                            ? Lang.t("链路断了，正在挡住流量等它恢复。", "Connection dropped. Blocking traffic until it recovers. ") + Pairing.diagnose()
-                            : Lang.t("你固定的节点「" + fixed + "」断了，正在挡住流量。可以换一个，或改回自动择优",
-                                    "Pinned node \"" + fixed + "\" dropped. Blocking traffic. Pick another or switch back to Auto");
-                    worker.removeCallbacks(retest);
-                    worker.postDelayed(retest, RETRY_MILLIS);
-                }
-            } else {
-                problem = good > 0 ? "" : Pairing.diagnose();
-            }
-        } catch (Throwable e) {
-            Log.w(TAG, "test", e);
-            problem = message(e);
-            if (running && broken) {
-                worker.removeCallbacks(retest);
-                worker.postDelayed(retest, RETRY_MILLIS);
-            }
+    /** 测的时候换了静态 IP 或节点，返回 false，要重新来。一个都不通时抛出原因。 */
+    private boolean pair() throws Exception {
+        String need = pinned();
+        int found = Pairing.hunt(need, false);
+        if (found == Pairing.NONE) {
+            throw new IllegalStateException(need.isEmpty() ? Pairing.why
+                    : Lang.t("你固定的节点「" + need + "」不通。可以换一个，或改回自动择优",
+                            "Pinned node \"" + need + "\" is unreachable. Pick another or switch back to Auto"));
         }
-        note();
+        return found == Pairing.FOUND;
     }
 
-    private void testOne(Pairing.Pair asked) {
+    /** 固定的节点；没固定，或者它已经不在了，是空串。 */
+    private String pinned() {
+        String node = prefs.node();
+        return Pairing.find(node) == null ? "" : node;
+    }
+
+    // ---------- 没连接时看看延时（worker 线程） ----------
+
+    /** one 是 null 就全部测。 */
+    private void look(Pairing.Pair one) {
         try {
-            if (!running) {
-                Core.init(this);
-                Network now = connectivity.getActiveNetwork();
-                if (now != null) sendDns(connectivity.getLinkProperties(now));
-                configure();
-            }
-            Pairing.Pair pair = Pairing.find(asked.name);
-            if (pair != null) {
-                Pairing.one(pair);
-                if (running) {
-                    String fixed = prefs.node();
-                    if (fixed.equals(pair.name)) {
-                        boolean wasBroken = broken;
-                        broken = pair.delay <= 0;
-                        if (!broken) {
-                            problem = "";
-                            worker.removeCallbacks(retest);
-                            if (wasBroken && (exitIp.isEmpty() || exitFailed)) {
-                                exitIp = "";
-                                exitGeo = "";
-                                exitFailed = false;
-                            }
-                        } else {
-                            problem = Lang.t("你固定的节点「" + fixed + "」断了，正在挡住流量。可以换一个，或改回自动择优",
-                                    "Pinned node \"" + fixed + "\" dropped. Blocking traffic. Pick another or switch back to Auto");
-                            worker.removeCallbacks(retest);
-                            worker.postDelayed(retest, RETRY_MILLIS);
-                        }
-                        note();
-                    } else if (fixed.isEmpty() && pair.delay > 0 && broken) {
-                        broken = false;
-                        problem = "";
-                        worker.removeCallbacks(retest);
-                        if (exitIp.isEmpty() || exitFailed) {
-                            exitIp = "";
-                            exitGeo = "";
-                            exitFailed = false;
-                        }
-                        note();
-                    }
-                }
+            Core.init(this);
+            Network now = connectivity.getActiveNetwork();
+            if (now != null) sendDns(connectivity.getLinkProperties(now));
+            configure();
+            if (one != null) {
+                Pairing.Pair pair = Pairing.find(one.name);
+                if (pair != null) Pairing.one(pair);
+            } else if (Pairing.run(null, false)) {
+                problem = Pairing.best() != null ? "" : Pairing.diagnose();
             }
         } catch (Exception e) {
-            Log.w(TAG, "test one", e);
+            Log.w(TAG, "look", e);
             problem = message(e);
+        }
+        Pairing.calm();
+    }
+
+    // ---------- 连着的时候测速（side 线程），结果交给 worker ----------
+
+    private interface Job {
+        void run() throws Exception;
+    }
+
+    private void aside(final Job job) {
+        if (side.isShutdown()) return;
+        side.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    job.run();
+                } catch (Throwable e) {
+                    Log.w(TAG, "aside", e);
+                }
+                worker.post(resume);
+            }
+        });
+    }
+
+    /** 断着的时候一定有下一次重测排着，哪一轮被打断了都不会停在那里。 */
+    private final Runnable resume = new Runnable() {
+        @Override public void run() {
+            if (running && broken && network != null && !waiting && hunting.get() == 0) again(awake() ? AGAIN_MILLIS : RETRY_MILLIS);
+        }
+    };
+
+    private void again(long delay) {
+        waiting = true;
+        worker.removeCallbacks(retest);
+        worker.postDelayed(retest, delay);
+    }
+
+    /** 全部重测。失败也不断开：断开等于让流量改走直连，此时核心会挡住流量直到恢复。 */
+    private void test(final boolean quiet) {
+        aside(new Job() {
+            @Override public void run() throws Exception {
+                if (!Pairing.run(null, quiet)) return;
+                judge(Pairing.ready(pinned()) ? "" : Pairing.diagnose());
+            }
+        });
+    }
+
+    private void testOne(final Pairing.Pair asked) {
+        aside(new Job() {
+            @Override public void run() throws Exception {
+                Pairing.Pair pair = Pairing.find(asked.name);
+                if (pair == null) return;
+                Pairing.one(pair);
+                String need = pinned();
+                if (need.equals(pair.name) || need.isEmpty() && (broken || !Pairing.ready(need))) judge("");
+            }
+        });
+    }
+
+    /** 连上以后，把第一轮没测完和没通过的在后台补测，有更快的就换过去。 */
+    private void fill() {
+        if (!Pairing.unfinished()) return;
+        aside(new Job() {
+            @Override public void run() throws Exception {
+                if (Pairing.rest()) judge("");
+            }
+        });
+    }
+
+    /** 当前线路多半不通了：尽快找到能用的，找到就换过去。 */
+    private void recover() throws InterruptedException {
+        hunting.incrementAndGet();
+        try {
+            int found = Pairing.hunt(pinned(), true);
+            if (found == Pairing.GONE) {
+                worker.removeCallbacks(silent);
+                return;
+            }
+            judge(found == Pairing.NONE ? Pairing.why : "");
+            // 剩下的补测完。固定的节点断了时也要测，用户才知道能换成哪个。
+            if ((found == Pairing.FOUND || !pinned().isEmpty()) && Pairing.rest()) judge("");
+        } finally {
+            hunting.decrementAndGet();
         }
     }
 
     private final Runnable retest = new Runnable() {
         @Override public void run() {
-            if (running) test();
+            waiting = false;
+            if (!running) return;
+            if (blocked && !reload()) {
+                again(AGAIN_MILLIS);
+                return;
+            }
+            aside(new Job() {
+                @Override public void run() throws Exception {
+                    recover();
+                }
+            });
         }
     };
 
-    /** 打开 App 时，以及亮屏期间隔一阵子：重测一遍，一直用最低的。熄屏时系统会限制网络，测出来不准，所以不测。 */
+    /**
+     * 有几次连不出去：只测现在用的这条，不通才去找别的。单个网站的问题查到这里就停，不会显示中断。
+     */
+    private void suspect() {
+        if (!checking.compareAndSet(false, true)) return;
+        aside(new Job() {
+            @Override public void run() throws Exception {
+                try {
+                    if (!running || broken) return;
+                    String need = pinned(), now = need.isEmpty() ? fastest() : need;
+                    Pairing.Pair pair = now == null ? null : Pairing.find(now);
+                    if (pair != null) {
+                        int delay = Pairing.test(Pairing.target(now), LINE_MILLIS, 1);
+                        if (delay == Pairing.UNTESTED || !running) return;
+                        pair.set(delay);
+                        Pairing.version.incrementAndGet();
+                        if (delay > 0) {
+                            alarm.fine();
+                            judge("");
+                            return;
+                        }
+                    }
+                    worker.postDelayed(silent, LINE_MILLIS);
+                    recover();
+                } finally {
+                    checking.set(false);
+                }
+            }
+        });
+    }
+
+    /** 找了几秒还没有能用的，先显示中断，不等全部测完。 */
+    private final Runnable silent = new Runnable() {
+        @Override public void run() {
+            if (running && !broken && network != null) mark("");
+        }
+    };
+
+    /** 按测完的结果更新状态。why 是一个都不通时的原因。 */
+    private void judge(final String why) {
+        worker.post(new Runnable() {
+            @Override public void run() {
+                worker.removeCallbacks(silent);
+                // 没有网络时什么都测不通，等网络回来再说。
+                if (!running || network == null || blocked) return;
+                if (Pairing.ready(pinned())) up();
+                else down(why);
+            }
+        });
+    }
+
+    private void up() {
+        boolean was = broken;
+        broken = false;
+        waiting = false;
+        problem = "";
+        worker.removeCallbacks(retest);
+        if (was && (exitIp.isEmpty() || exitFailed)) {
+            exitIp = "";
+            exitGeo = "";
+            exitFailed = false;
+        }
+        note();
+    }
+
+    private void down(String why) {
+        mark(why);
+        again(awake() ? AGAIN_MILLIS : RETRY_MILLIS);
+    }
+
+    private void mark(String why) {
+        String need = pinned();
+        broken = true;
+        problem = need.isEmpty()
+                ? Lang.t("链路断了，正在挡住流量等它恢复。", "Connection dropped. Blocking traffic until it recovers. ") + why
+                : Lang.t("你固定的节点「" + need + "」断了，正在挡住流量。可以换一个，或改回自动择优",
+                        "Pinned node \"" + need + "\" dropped. Blocking traffic. Pick another or switch back to Auto");
+        note();
+    }
+
+    private boolean awake() {
+        return ((PowerManager) getSystemService(POWER_SERVICE)).isInteractive();
+    }
+
+    /** 亮屏期间隔一阵子重测一遍，一直用最低的。熄屏时系统会限制网络，测出来不准，所以不测。 */
     private final Runnable freshen = new Runnable() {
         @Override public void run() {
             if (!running) return;
             worker.removeCallbacks(freshen);
             worker.postDelayed(freshen, FRESH_MILLIS / 5);
-            boolean awake = ((PowerManager) getSystemService(POWER_SERVICE)).isInteractive();
-            if (awake && !broken && Share.wish == Share.NONE && System.currentTimeMillis() - Pairing.tested > FRESH_MILLIS) test();
+            if (awake() && !broken && Share.wish == Share.NONE && System.currentTimeMillis() - Pairing.tested > FRESH_MILLIS) test(true);
         }
     };
 
-    /** 设置改了：重新生成配置，并补上没生效的部分。 */
+    /** 从核心的日志里认出「从出口连不出去」。 */
+    private void listen(boolean on) {
+        try {
+            heard = false;
+            alarm = new Alarm();
+            Mobile.setEventListener(on ? events : null);
+            Core.call(on ? "log.start" : "log.stop", null, 10);
+        } catch (Throwable e) {
+            Log.w(TAG, "events", e);
+        }
+    }
+
+    private final ResultHandler events = new ResultHandler() {
+        @Override public void onResult(byte[] data) {
+            heard = true;
+            for (int i = Alarm.count(data); i > 0; i--) {
+                if (alarm.failed(SystemClock.elapsedRealtime()) && running && !broken) suspect();
+            }
+        }
+    };
+
+    /** 核心没给过事件的话，亮屏时每 30 秒测一次当前线路。 */
+    private final Runnable pulse = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            worker.removeCallbacks(pulse);
+            worker.postDelayed(pulse, PULSE_MILLIS);
+            if (!heard && !broken && awake()) suspect();
+        }
+    };
+
+    // ---------- 换配置（worker 线程） ----------
+
+    /**
+     * 设置改了：换上新配置，并补上没生效的部分。新的不能用就接着用原来的，只提示，不断开。
+     * 返回核心现在用的是不是一份能用的配置。
+     */
     private boolean reload() {
-        problem = "";
         try {
             configure();
+            blocked = false;
         } catch (Exception e) {
-            // 核心拒绝新配置时会换成一份空配置，此时继续运行只会让人以为代理还在。
             Log.w(TAG, "reload", e);
-            shutdown();
-            problem = Lang.t("配置有误，已停止：", "Invalid config, stopped: ") + message(e);
-            return false;
+            restore(e instanceof Rejected);
+            notice = blocked ? "" : Lang.t("新的设置用不了，还在用原来的：", "New settings were rejected; still using the previous ones: ") + message(e);
         }
         startPhone();
         share.start();
         note();
-        return true;
+        if (!blocked) {
+            if (broken && network != null) again(500);
+            else fill();
+        }
+        return !blocked;
     }
 
+    /**
+     * 核心拒绝配置后会换成一份没有规则的默认配置，流量会直连，所以马上换回上一份。
+     * 换不回去就下发「全部拒绝」。VPN 一直开着。
+     */
+    private void restore(boolean rejected) {
+        // 核心换成默认配置时，会把热点的 TUN 一起关掉。
+        if (rejected) share.renew();
+        for (int pass = 0; pass < 2; pass++) {
+            try {
+                send(goodNodes, goodExit, pass == 0 ? share.fd() : 0);
+                blocked = false;
+                // 换回来之前可能有连接直接连了出去，断开重连。
+                if (rejected) Core.call("connection.closeAll", null, 10);
+                return;
+            } catch (Exception e) {
+                Log.w(TAG, "restore", e);
+                // 还没交给核心就出错：核心里一直是原来的配置。
+                if (!rejected && !(e instanceof Rejected)) return;
+                rejected = true;
+            }
+        }
+        blocked = true;
+        broken = true;
+        problem = Lang.t("配置换不回来，已经挡住全部流量，正在重试。也可以先停止，再重新启动",
+                "Could not restore the previous config. All traffic is blocked; retrying. You can also stop and start again");
+        try {
+            apply(ChainConfig.idle(), new JSONObject());
+        } catch (Exception e) {
+            Log.w(TAG, "block", e);
+            refuseAll();
+        }
+        try {
+            Core.call("connection.closeAll", null, 10);
+        } catch (Exception e) {
+            Log.w(TAG, "block", e);
+        }
+        again(AGAIN_MILLIS);
+    }
     private void shutdown() {
         unwatch();
         closeName();
-        worker.removeCallbacks(retest);
-        worker.removeCallbacks(freshen);
+        Pairing.hurry();
+        for (Runnable r : new Runnable[] {retest, silent, freshen, pulse}) worker.removeCallbacks(r);
+        if (running) listen(false);
         // 顺序不能反：热点先关掉、出口先撤掉，再停核心。
         share.stop();
         idle();
@@ -424,6 +668,10 @@ public class ProxyService extends VpnService {
         phoneOn = false;
         running = false;
         broken = false;
+        blocked = false;
+        waiting = false;
+        exposed = "";
+        Pairing.calm();
         exitIp = "";
         exitGeo = "";
         exitFailed = false;
@@ -442,31 +690,33 @@ public class ProxyService extends VpnService {
         applied = false;
     }
 
-    /** 换节点：已有的连接断开重连，马上生效。 */
+    /** 换节点：马上生效，不排在测速后面。已有的连接断开重连。哪个线程都能调用。 */
     private void select() {
-        try {
-            String node = prefs.node();
-            Core.call("proxy.select", new JSONObject().put("group-name", ChainConfig.EXIT)
-                    .put("proxy-name", node.isEmpty() ? ChainConfig.AUTO : Pairing.target(node)), 10);
-            Core.call("connection.closeAll", null, 10);
-            exitIp = "";
-            exitGeo = "";
-            exitFailed = false;
-            if (broken && network != null) {
-                Pairing.Pair chosen = node.isEmpty() ? Pairing.best() : Pairing.find(node);
-                if (chosen != null && chosen.delay > 0) {
-                    broken = false;
-                    problem = "";
-                    worker.removeCallbacks(retest);
-                    note();
+        aside(new Job() {
+            @Override public void run() throws Exception {
+                if (!running) return;
+                try {
+                    synchronized (checking) {
+                        picked = prefs.node();
+                        Core.call("proxy.select", new JSONObject().put("group-name", ChainConfig.EXIT)
+                                .put("proxy-name", picked.isEmpty() ? ChainConfig.AUTO : Pairing.target(picked)), 10);
+                    }
+                    Core.call("connection.closeAll", null, 10);
+                } catch (Exception e) {
+                    Log.w(TAG, "select", e);
+                    notice = Lang.t("换节点失败：", "Failed to switch node: ") + message(e);
+                    return;
                 }
+                exitIp = "";
+                exitGeo = "";
+                exitFailed = false;
+                if (Pairing.ready(pinned())) judge("");
+                // 选的这个还没测过，或者上次不通：马上看一下。
+                else if (!broken) suspect();
+                else recover();
             }
-        } catch (Exception e) {
-            Log.w(TAG, "select", e);
-            problem = Lang.t("换节点失败：", "Failed to switch node: ") + message(e);
-        }
+        });
     }
-
     /**
      * 查对外 IP 和归属地。慢，不要在主线程或 worker 上调用。
      * quiet 是到点自动刷新：偶尔查不到就留着上次的，不改成「查不到」。
@@ -505,41 +755,95 @@ public class ProxyService extends VpnService {
         exitBusy = false;
     }
 
+    /** 按现在的设置生成配置并下发。检查不通过时抛出原因，核心里的配置不受影响。 */
     private void configure() throws Exception {
         JSONArray nodes = Nodes.load(this);
         if (nodes.length() == 0) throw new IllegalStateException(Lang.t("还没有机场节点，请先到「配置」里添加", "No proxy nodes yet. Add one in Config first"));
         String best = fastest();
         if (best != null) prefs.put("best", best);
         else best = getSharedPreferences("settings", MODE_PRIVATE).getString("best", "");
-        nodes = ChainConfig.preferFirst(nodes, best);
-        Pairing.load(nodes);
+        JSONObject exit = prefs.exit();
+        send(check(ChainConfig.preferFirst(nodes, best), exit), exit, share.fd());
+    }
 
+    /** 下发之前先让核心挨个看一遍：有一个写错，整份配置都会被拒绝。写错的节点去掉，静态 IP 写错就不换。 */
+    private static JSONArray check(JSONArray nodes, JSONObject exit) throws Exception {
+        JSONArray all = new JSONArray(nodes.toString());
+        if (exit != null) all.put(new JSONObject(exit.toString()).put("name", "exit"));
+        JSONArray issues = Nodes.issues(all);
+        if (issues.length() == 0) return nodes;
+        java.util.Set<Integer> bad = new java.util.HashSet<Integer>();
+        for (int i = 0; i < issues.length(); i++) {
+            JSONObject issue = issues.getJSONObject(i);
+            if (issue.getInt("index") == nodes.length()) {
+                throw new IllegalStateException(Lang.t("静态 IP 填得不对，核心不接受：", "Invalid static IP: ") + issue.optString("message"));
+            }
+            bad.add(issue.getInt("index"));
+        }
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < nodes.length(); i++) if (!bad.contains(i)) kept.put(nodes.get(i));
+        // 去掉以后，可能有 dialer-proxy 指着它们。
+        kept = ChainConfig.cleanNodes(kept);
+        if (kept.length() == 0) throw new IllegalStateException(Lang.t("没有可用的机场节点", "No available proxy nodes"));
+        return kept;
+    }
+
+    private void send(JSONArray nodes, JSONObject exit, int hotspotFd) throws Exception {
         ChainConfig config = new ChainConfig();
-        config.exit = prefs.exit();
-        Pairing.chained = config.exit != null;
-        config.hotspotFd = share.fd();
+        config.exit = exit;
+        config.hotspotFd = hotspotFd;
         for (Hotspot h : hotspots) config.hotspotSubnets.add(h.subnet());
         JSONObject built = config.build(nodes);
 
-        String pick = ChainConfig.AUTO;
-        for (int i = 0; i < nodes.length(); i++) {
-            String name = nodes.getJSONObject(i).getString("name");
-            if (name.equals(prefs.node())) pick = Pairing.target(name);
-        }
-        applied = true;
+        List<Pairing.Pair> fresh = Pairing.match(nodes);
+        String head = exit == null ? "" : ChainConfig.COPY_PREFIX, node = prefs.node(), pick = ChainConfig.AUTO;
+        for (Pairing.Pair p : fresh) if (p.name.equals(node)) pick = head + node;
         JSONObject selected = new JSONObject().put(ChainConfig.EXIT, pick);
         // 重新下发后核心会忘掉测过的延时，把列表里最低的那个一起告诉它。
-        Pairing.Pair lowest = Pairing.best();
-        if (lowest != null) selected.put(ChainConfig.AUTO, Pairing.target(lowest.name));
-        apply(built, selected);
+        Pairing.Pair lowest = Pairing.best(fresh);
+        if (lowest != null) selected.put(ChainConfig.AUTO, head + lowest.name);
+
+        Pairing.hurry();
+        applied = true;
+        synchronized (checking) {
+            apply(built, selected);
+            Pairing.chained = exit != null;
+            Pairing.use(fresh);
+            goodNodes = nodes;
+            goodExit = exit;
+            picked = node;
+        }
+        // 正好在换的时候又选了别的：按最新的再设一次。
+        if (running && !node.equals(prefs.node())) select();
+    }
+
+    /** 核心不接受。这时它已经不在用原来的配置了。 */
+    private static final class Rejected extends Exception {
+        Rejected(Throwable why) {
+            super(message(why), why);
+        }
     }
 
     private void apply(JSONObject config, JSONObject selected) throws Exception {
+        // 这一步出错时核心还没动。
         Core.write(new File(Core.home(this), "config.yaml"), ChainConfig.toYaml(config).getBytes("UTF-8"));
-        Core.call("config.setup", new JSONObject()
-                .put("selected-map", selected)
-                .put("options", new JSONObject().put("test-url", ChainConfig.TEST_URL)
-                        .put("skip-cert-verify", false).put("delay-test-timeout", 5000)), 60);
+        try {
+            Core.call("config.setup", new JSONObject()
+                    .put("selected-map", selected)
+                    .put("options", new JSONObject().put("test-url", ChainConfig.TEST_URL)
+                            .put("skip-cert-verify", false).put("delay-test-timeout", 5000)), 60);
+        } catch (Exception e) {
+            throw new Rejected(e);
+        }
+    }
+    /** 最后一招，不用写文件：核心的默认配置里只有 DIRECT 和 REJECT，改成全局模式，选 REJECT。 */
+    private static void refuseAll() {
+        try {
+            Core.call("proxy.select", new JSONObject().put("group-name", "GLOBAL").put("proxy-name", "REJECT"), 10);
+            Core.call("config.update", new JSONObject().put("mode", "global"), 10);
+        } catch (Exception e) {
+            Log.w(TAG, "refuse", e);
+        }
     }
 
     /** 当前自动选中的机场节点；没在运行时为 null。 */
@@ -558,10 +862,7 @@ public class ProxyService extends VpnService {
 
     private final Share.Host shareHost = new Share.Host() {
         @Override public boolean reconfigure() {
-            if (!running) return true;
-            if (reload()) return true;
-            stopSelf();
-            return false;
+            return !running || reload();
         }
 
         @Override public List<Hotspot> hotspots() {
@@ -582,12 +883,13 @@ public class ProxyService extends VpnService {
     private void startPhone() {
         if (!prefs.tun()) {
             if (phoneOn) stopPhone();
+            exposed = "";
             return;
         }
         if (phoneOn) return;
         try {
             if (VpnService.prepare(this) != null) {
-                problem = Lang.t("手机本机没有走" + prefs.exitWord() + "：没有 VPN 授权。请先停止，再点启动，并选「确定」允许",
+                exposed = Lang.t("手机本机没有走" + prefs.exitWord() + "：没有 VPN 授权。请先停止，再点启动，并选「确定」允许",
                         "Device traffic is not routed via " + prefs.exitWord() + ": missing VPN permission. Stop, tap Start again, and allow VPN");
                 return;
             }
@@ -615,9 +917,10 @@ public class ProxyService extends VpnService {
             // 描述符从这里起归核心所有。
             phoneOn = Mobile.startTun(tun.detachFd(), handler, "mips", address, "0.0.0.0", "{\"mtu\":9000}");
             if (!phoneOn) throw new IllegalStateException(Lang.t("核心没有接管隧道", "Core failed to attach tunnel"));
+            exposed = "";
         } catch (Exception e) {
             Log.w(TAG, "phone", e);
-            problem = Lang.t("手机本机没有走" + prefs.exitWord() + "：", "Device traffic is not routed via " + prefs.exitWord() + ": ") + message(e);
+            exposed = Lang.t("手机本机没有走" + prefs.exitWord() + "：", "Device traffic is not routed via " + prefs.exitWord() + ": ") + message(e);
             Mobile.startListener();
         }
     }
@@ -649,7 +952,7 @@ public class ProxyService extends VpnService {
             @Override public void run() {
                 if (!running) return;
                 stopPhone();
-                problem = Lang.t("手机的 VPN 被其他应用占用，本机没有走" + prefs.exitWord() + "。关掉那个 VPN，再重新启动这里",
+                exposed = Lang.t("手机的 VPN 被其他应用占用，本机没有走" + prefs.exitWord() + "。关掉那个 VPN，再重新启动这里",
                         "Another VPN took over; device traffic is not routed via " + prefs.exitWord() + ". Turn off the other VPN and restart Flow");
                 note();
             }
@@ -685,8 +988,7 @@ public class ProxyService extends VpnService {
             if (moved) {
                 // 换了网络或断网恢复，各节点快慢跟着变，重新配对。
                 Mobile.resetNetwork();
-                worker.removeCallbacks(retest);
-                worker.postDelayed(retest, SCAN_MILLIS);
+                again(SCAN_MILLIS);
             }
             rescan(CONFIRM_MILLIS);
             share.retry();
@@ -696,6 +998,7 @@ public class ProxyService extends VpnService {
             if (!watching || !lost.equals(network)) return;
             network = null;
             broken = true;
+            waiting = false;
             problem = Lang.t("手机没有网络，正在挡住流量等网络恢复", "No network connection. Blocking traffic until network returns");
             worker.removeCallbacks(retest);
             note();
@@ -731,13 +1034,10 @@ public class ProxyService extends VpnService {
                 rescan(CONFIRM_MILLIS);
             } else {
                 hotspots = found;
-                if (reload()) {
-                    serveName();
-                    share.hotspotChanged();
-                    rescan(SCAN_MILLIS);
-                } else {
-                    stopSelf();
-                }
+                reload();
+                serveName();
+                share.hotspotChanged();
+                rescan(SCAN_MILLIS);
             }
         }
     };
@@ -845,6 +1145,7 @@ public class ProxyService extends VpnService {
         worker.post(new Runnable() {
             @Override public void run() {
                 if (running) shutdown();
+                side.shutdownNow();
                 thread.quitSafely();
             }
         });

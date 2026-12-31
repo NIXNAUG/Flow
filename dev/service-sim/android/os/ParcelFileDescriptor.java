@@ -1,0 +1,1 @@
+package android.os; public class ParcelFileDescriptor { static int next=100; int fd=next++; public int detachFd(){return fd;} public ParcelFileDescriptor dup() throws java.io.IOException{return new ParcelFileDescriptor();} public void close() throws java.io.IOException{} }

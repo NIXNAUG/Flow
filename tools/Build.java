@@ -8,9 +8,9 @@ import java.util.zip.*;
 /**
  * 打包工具，Windows / Mac / Linux 通用。在项目目录里运行：
  *
- *   java tools/Build.java                     正式包 → build/Flow.apk
+ *   java tools/Build.java                     正式包 → build/Flow.apk，不带自己的静态 IP
  *   java tools/Build.java --debug --install   调试包，装到手机并打开
- *   java tools/Build.java --public            公开包，一定不带自己的静态 IP
+ *   java tools/Build.java --private           自用包，带着 private.properties 里的静态 IP，不要发给别人
  *
  * 需要 JDK 17 以上、Android SDK（build-tools 和 platforms;android-34 或更高），以及原版 base.apk。
  * 可选参数：--base <base.apk> --sdk <SDK 目录> --platform <android.jar> --key <密钥库> --out <输出.apk> --aidl
@@ -18,6 +18,8 @@ import java.util.zip.*;
 public class Build {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     static final Path B = Paths.get("build");
+    /** FlClash 0.9.5 官方 arm64 安装包。核心从里面取，对不上就不打包。 */
+    static final String BASE_SHA256 = "a5b6d3a59f307c1689b96b757086c59ecd8f3addd99cbc707999db7fba08bd06";
     static Path sdk, tools;
 
     public static void main(String[] args) throws Exception {
@@ -27,14 +29,17 @@ public class Build {
             opt.put(args[i], flag ? "" : args[++i]);
         }
         if (!Files.exists(Paths.get("AndroidManifest.xml"))) fail("请在项目目录里运行：java tools/Build.java");
-        boolean debug = opt.containsKey("--debug");
+        boolean debug = opt.containsKey("--debug"), mine = opt.containsKey("--private");
+        if (mine && opt.containsKey("--public")) fail("--private 和 --public 只能选一个");
         sdk = findSdk(opt.get("--sdk"));
         tools = newest(sdk.resolve("build-tools"), "sdkmanager \"build-tools;34.0.0\"");
         Path platform = opt.containsKey("--platform") ? Paths.get(opt.get("--platform")) : platform();
         Path base = first("原版 base.apk，用 --base 指定位置", opt.get("--base"), "base.apk", "../base.apk");
-        Path key = first("签名密钥，用 --key 指定位置", opt.get("--key"), "flow.jks", "../flow.jks", "chainproxy.jks", "../chainproxy.jks");
+        Path key = first("签名密钥，用 --key 指定位置", opt.get("--key"), "flow.jks", "../flow.jks");
         Path out = Paths.get(opt.getOrDefault("--out", "build/Flow.apk")).toAbsolutePath();
         System.out.println("SDK " + tools + "\n平台 " + platform);
+        String sha = sha256(base);
+        if (!sha.equals(BASE_SHA256)) fail(base + " 不是 FlClash 0.9.5 官方的 arm64 安装包\n  应该是 " + BASE_SHA256 + "\n  实际是 " + sha);
 
         delete(B);
         for (String d : new String[] {"gen", "stub", "cls", "dex"}) Files.createDirectories(B.resolve(d));
@@ -47,7 +52,7 @@ public class Build {
         if (debug) link.add("--debug-mode");
         run(link);
         if (opt.containsKey("--aidl")) aidl();
-        defaults(opt.containsKey("--public"));
+        defaults(mine);
 
         // Java
         javac(platform, null, B.resolve("stub"), sources("stubs"));
@@ -72,6 +77,7 @@ public class Build {
             put(zip, "assets/index.html", Files.readAllBytes(Paths.get("assets/index.html")), false);
             put(zip, "assets/jsqr.js", Files.readAllBytes(Paths.get("assets/jsqr.js")), false);
             put(zip, "assets/flags.js", Files.readAllBytes(Paths.get("assets/flags.js")), false);
+            put(zip, "assets/THIRD_PARTY.txt", Files.readAllBytes(Paths.get("assets/THIRD_PARTY.txt")), false);
         }
         run(tool("zipalign"), "-f", "-p", "4", raw.toString(), "build/aligned.apk");
         String pass = System.getenv("KEY_PASS") != null ? System.getenv("KEY_PASS") : own().getProperty("keypass", "");
@@ -86,6 +92,22 @@ public class Build {
             run(adb, "install", "-r", out.toString());
             run(adb, "shell", "am", "start", "-n", "io.github.nixnaug.flow/.MainActivity");
         }
+        if (mine) {
+            System.out.println("\n========================================================\n"
+                    + "  这是自用包，里面有你的静态 IP 账号和密码，不要发给别人\n"
+                    + "========================================================");
+        }
+    }
+
+    static String sha256(Path file) throws Exception {
+        java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buf = new byte[1 << 20];
+            for (int n; (n = in.read(buf)) > 0; ) sha.update(buf, 0, n);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : sha.digest()) hex.append(String.format("%02x", b));
+        return hex.toString();
     }
 
     /** 只在 values-night 等目录里定义、values 里没有的资源，换个模式一打开就闪退（26.2 之前出过）。 */
@@ -126,11 +148,12 @@ public class Build {
     }
 
     /**
-     * 自用包可以预先写好静态 IP：在项目目录或上一级放 private.properties（server、port、user、pass）。
-     * 没有这个文件，或者加了 --public，就是空的。
+     * 自用包（--private）可以预先写好静态 IP：在项目目录或上一级放 private.properties（server、port、user、pass）。
+     * 默认是空的。
      */
-    static void defaults(boolean open) throws IOException {
-        Properties own = open ? new Properties() : own();
+    static void defaults(boolean mine) throws IOException {
+        Properties own = mine ? own() : new Properties();
+        if (mine && own.getProperty("server", "").isEmpty()) fail("private.properties 里没有静态 IP（server），打不了自用包");
         StringBuilder java = new StringBuilder("package io.github.nixnaug.flow;\n\nfinal class Defaults {\n");
         for (String key : new String[] {"server", "user", "pass"}) {
             java.append("    static final String ").append(key.toUpperCase()).append(" = \"")
@@ -140,7 +163,7 @@ public class Build {
         Path to = Paths.get("build/gen/io/github/nixnaug/flow/Defaults.java");
         Files.createDirectories(to.getParent());
         Files.write(to, java.toString().getBytes(StandardCharsets.UTF_8));
-        System.out.println(own.getProperty("server", "").isEmpty() ? "公开包：不带静态 IP" : "自用包：带着 private.properties 里的静态 IP，不要公开");
+        System.out.println(mine ? "自用包：带着 private.properties 里的静态 IP" : "公开包：不带静态 IP");
     }
 
     /** 改了 .aidl 才需要重新生成，结果放在 gen/ 里。 */

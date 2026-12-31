@@ -40,7 +40,6 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:ro
 .facts small{display:block;color:var(--dim);font-size:13px}.facts b{font-size:15px;font-variant-numeric:tabular-nums}
 .wave{position:absolute;right:-46px;top:-34px;width:230px;height:244px;fill:var(--soft);stroke:none}
 .status .head span,.status .facts small,.status .facts b,.hsrow b{white-space:nowrap}@media(max-width:350px){.status .facts{gap:14px}.status .head .i{display:none}}
-.ring{position:absolute;right:10px;top:32px;width:112px;height:112px;transform:rotate(-90deg);stroke:var(--card);stroke-width:5}.ring .go{stroke:var(--accent);stroke-dasharray:0 100;transition:stroke-dasharray .35s}
 .power{position:absolute;right:20px;top:42px;width:92px;height:92px;color:var(--on)}
 .power svg{position:absolute;inset:0;width:92px;height:92px;fill:var(--accent);stroke:none}
 .power .ico{fill:currentColor;inset:31px;width:30px;height:30px}
@@ -52,8 +51,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:ro
 .flow .power{color:#3b3f8f}.flow .power .petal{fill:#fff}
 .power:before{content:"";position:absolute;inset:9px;border-radius:50%;box-shadow:0 7px 20px 3px rgba(40,20,90,.3);opacity:0;transition:opacity .8s}.flow .power:before{opacity:1}
 
-.bar{position:relative;z-index:1;height:6px;border-radius:9px;background:var(--sub);margin-top:14px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:9px;transition:width .3s}
+.bar{position:relative;z-index:1;height:6px;border-radius:9px;background:var(--sub);margin-top:14px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:9px;transition:width .3s}#bar2{opacity:0;transition:opacity .25s}#bar2.on{opacity:1}#sumcard .head{transform:translateY(10px);transition:transform .25s}#sumcard.on .head{transform:none}
 .note{border-radius:20px;background:var(--badbg);color:var(--bad);padding:13px 16px;margin-bottom:12px;overflow-wrap:anywhere}
+.slide{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .25s,opacity .25s,visibility 0s .25s}.slide>div{min-height:0;overflow:hidden}.slide.on{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .speed{position:relative;background:var(--sub);border-radius:20px;padding:12px 14px 56px;overflow:hidden}
 .speed small{display:flex;align-items:center;gap:5px;color:var(--dim);font-size:13px}.speed .i{width:16px;height:16px}
@@ -88,6 +88,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:ro
 .low{flex:none;font-size:12px;font-weight:600;color:var(--good)}
 .ping{flex:none;min-width:62px;text-align:center;border-radius:99px;padding:4px 10px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--sub);color:var(--dim)}
 .ping.g{background:#2f8f3a;color:#fff!important}.ping.w{background:#2f6fe4;color:#fff!important}.ping.s{background:#b86200;color:#fff!important}.ping.b{background:#d63f31;color:#fff!important}
+.dot{display:none;width:8px;height:8px;border-radius:50%;background:#e5484d;flex:none}.news .dot{display:block}#upd.new:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#e5484d;margin-right:9px;vertical-align:1px}
 .step{width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on);display:grid;place-items:center;font-size:14px;font-weight:700;flex:none}
 .pairbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pairbtn .btn,#handbtn{display:flex;align-items:center;justify-content:center;gap:8px}
 #scan{position:fixed;inset:0;background:#000;color:#fff;z-index:9;display:grid;place-items:center}
@@ -108,7 +109,7 @@ nav .glass{position:absolute;inset:0;border-radius:99px;background:var(--glass);
 nav .glow{position:absolute;inset:0;opacity:0;background:radial-gradient(circle 90px at var(--x,50%) 50%,rgba(255,255,255,.95),transparent)}
 #lens{position:absolute;left:0;top:0;border-radius:99px;background:var(--lens)}
 nav .cells{position:absolute;inset:5px;display:grid;grid-template-columns:repeat(4,1fr);pointer-events:none;color:var(--dim)}nav .cells.hot{inset:0;padding:5px;color:var(--accent)}
-nav .cells>*{display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;border-radius:99px}nav .hot>*{font-weight:600}nav .hot .i{stroke:url(#tint)}nav .hot span{background:linear-gradient(100deg,var(--t1),var(--t2) 40%,var(--t3) 72%,var(--t4));-webkit-background-clip:text;background-clip:text;color:transparent}#tint stop:nth-child(1){stop-color:var(--t1)}#tint stop:nth-child(2){stop-color:var(--t2)}#tint stop:nth-child(3){stop-color:var(--t3)}#tint stop:nth-child(4){stop-color:var(--t4)}nav .i{width:23px;height:23px}
+nav .dot{position:absolute;top:4px;left:calc(50% + 9px)}#side .dot{margin-left:auto}nav .cells>*{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;border-radius:99px}nav .hot>*{font-weight:600}nav .hot .i{stroke:url(#tint)}nav .hot span{background:linear-gradient(100deg,var(--t1),var(--t2) 40%,var(--t3) 72%,var(--t4));-webkit-background-clip:text;background-clip:text;color:transparent}#tint stop:nth-child(1){stop-color:var(--t1)}#tint stop:nth-child(2){stop-color:var(--t2)}#tint stop:nth-child(3){stop-color:var(--t3)}#tint stop:nth-child(4){stop-color:var(--t4)}nav .i{width:23px;height:23px}
 .typing nav{opacity:0;translate:0 90px;pointer-events:none}
 .dark nav{--glass:rgba(44,45,51,.7);--lens:#3b3c43;--edge:rgba(255,255,255,.1)}.dark nav .glow{background:radial-gradient(circle 90px at var(--x,50%) 50%,rgba(255,255,255,.22),transparent)}
 /* 手指按着才有的反馈；快速滑过不会闪 */
@@ -132,10 +133,10 @@ section.on{animation:tab .18s ease-out}@keyframes tab{from{opacity:0}}
 #menu button{display:flex;align-items:center;gap:16px;width:100%;min-height:50px;padding:0 18px;border-radius:19px;font-size:16px;text-align:left}#menu button:active{background:var(--sub)}#menu .grow{flex:1}#menu hr{border:0;border-top:1px solid var(--line);margin:7px 9px}#menu .i{width:22px;height:22px}
 #sheet{position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:560px;margin:0 auto;max-height:92%;overflow:auto;background:var(--pop);border-radius:32px 32px 0 0;padding:8px 18px calc(22px + var(--bottom));animation:rise .32s cubic-bezier(.2,.9,.3,1)}@keyframes rise{from{transform:translateY(100%)}}
 #sheet .grab{touch-action:none;padding-bottom:8px}#sheet .grab:before{content:"";display:block;width:38px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 10px}
-#sheet .bar2{display:flex;align-items:center;gap:10px}#sheet .bar2 b{flex:1;text-align:center;font-size:18px}#sheet .bar2 button{width:46px;height:46px;border-radius:50%;background:var(--sub);display:grid;place-items:center}#sheet .bar2 .yes{background:var(--accent);color:var(--on)}
+#liccard,#corecard{padding:14px 18px}#lic .tag,#corerm .tag{width:36px;height:36px;border-radius:12px;background:var(--sub);display:grid;place-items:center;flex:none}#sheet .paper{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.55;color:var(--dim);margin-top:14px;user-select:text;-webkit-user-select:text}#sheet .bar2{display:flex;align-items:center;gap:10px}#sheet .bar2 b{flex:1;text-align:center;font-size:18px}#sheet .bar2 button{width:46px;height:46px;border-radius:50%;background:var(--sub);display:grid;place-items:center}#sheet .bar2 .yes{background:var(--accent);color:var(--on)}
 .pass{position:relative}.pass input{padding-right:56px}.pass button{position:absolute;right:4px;top:3px;width:42px;height:42px;display:grid;place-items:center;color:var(--dim)}
 #ask{position:fixed;left:28px;right:28px;top:50%;translate:0 -50%;z-index:7;max-width:400px;margin:0 auto;background:var(--pop);border-radius:30px;padding:24px;animation:pop .24s cubic-bezier(.2,1.1,.4,1);--ox:50%;--oy:50%;transform-origin:center}#ask b{font-size:19px}#ask p{color:var(--dim);margin:10px 0 18px;overflow-wrap:anywhere;white-space:pre-line;max-height:40vh;overflow:auto}#ask div{display:flex;gap:10px}#ask .btn{margin:0}#ask .danger{background:var(--bad);color:var(--bg)}
-@media(prefers-reduced-motion:reduce){section.on,#menu,#sheet,#ask{animation:none}}
+@media(prefers-reduced-motion:reduce){section.on,#menu,#sheet,#ask{animation:none}.slide,#bar2,#sumcard .head,.bar i{transition:none}}
 #toast{white-space:pre-line;z-index:8;position:fixed;left:24px;right:24px;bottom:calc(98px + var(--bottom));max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:18px;padding:12px 16px;opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;overflow-wrap:anywhere}
 #toast.on{opacity:1;transform:none}
 /* 电脑上窗口够宽时：左边菜单，右边两列卡片。拉窄了就回到手机的样子 */
@@ -149,19 +150,21 @@ section.on{animation:tab .18s ease-out}@keyframes tab{from{opacity:0}}
 #side button[aria-selected=true]{background:var(--sub);font-weight:600}#side [aria-selected=true] .i{stroke:url(#tint)}#side [aria-selected=true] span{background:linear-gradient(100deg,var(--t1),var(--t2) 40%,var(--t3) 72%,var(--t4));-webkit-background-clip:text;background-clip:text;color:transparent}
 #side .flowing{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--dim)}#side canvas{display:block;width:100%;height:44px;margin-bottom:8px}#side .flowing div{display:flex;align-items:center;gap:8px;line-height:1.7;font-variant-numeric:tabular-nums}#side .flowing .i{width:15px;height:15px}#side .flowing b{margin-left:auto;font-weight:600;color:var(--ink)}
 .pc main{left:204px;padding:20px max(24px,calc(50vw - 662px)) 24px}.pc #cap{left:204px}
-.pc section.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-content:start}.pc section>*{margin-bottom:0}.pc section>.top,.pc section>.note,.pc #grid,.pc #nonode{grid-column:1/-1}.pc .top{margin:0 2px}
+.pc section.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-content:start}.pc section>*{margin-bottom:0}.pc section>.top,.pc section>.lead,.pc #grid,.pc #nonode{grid-column:1/-1}.pc .top{margin:0 2px}.pc .slide .note{margin:14px 0 0}
 .pc #home .speeds{order:1;grid-column:1/-1}.pc .left{display:flex;flex-direction:column;gap:14px;min-width:0}.pc .left>*{margin-bottom:0}.pc .status{flex:1}
 .pc #ipcard{display:flex;flex-direction:column}.pc #ipcard .ipgrid{margin-bottom:12px}.pc #ipcard .ipfoot{margin-top:auto}.pc .status{min-height:216px;display:flex;align-items:center}.pc .status .text{flex:1;padding-right:138px}.pc .status .ip{font-size:clamp(21px,2.2vw,32px);margin:16px 0 12px}.pc .status .facts{gap:34px}
-.pc .power{right:44px;top:calc(50% - 46px)}.pc .ring{right:34px;top:calc(50% - 56px)}.pc .wave{right:0;top:calc(50% - 104px);overflow:visible}
+.pc .power{right:44px;top:calc(50% - 46px)}.pc .wave{right:0;top:calc(50% - 104px);overflow:visible}
 .pc .speed{padding-bottom:92px}.pc .speed canvas{height:82px}
 .pc #sumcard{display:flex;flex-direction:column;justify-content:center}.pc #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:2px 10px;padding:12px;align-items:center}.pc #grid .empty{grid-column:1/-1}
 .pc #profile.on{grid-template-columns:minmax(0,1fr)}.pc #profile>.card{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.pc #profile .head,.pc #profile #list,.pc #profile .msg{grid-column:1/-1;margin:0 0 4px}.pc #profile .pairbtn{display:contents}.pc #profile .btn{margin:0;padding:0 8px;min-height:50px;border-radius:18px;white-space:nowrap}.pc #profile #static{grid-column:span 3;margin:0}
 .pc #profile #list{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}.pc #profile #list:empty{display:none}.pc #profile #list .row{margin:0}
-.pc #lookcard{grid-column:1/-1;display:grid;grid-template:auto auto/1fr 1fr;grid-auto-flow:column;gap:0 24px}.pc #lookcard .head{margin-top:0}.pc #staycard .head,.pc #updcard .head{min-height:38px;margin:0}.pc #updcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;align-content:start}.pc #upd{margin:0;min-height:38px;padding:0 18px;font-size:14px}.pc #autoupd{grid-column:1/-1}
+.pc #liccard{grid-column:1/-1}.pc #lookcard{grid-column:1/-1;display:grid;grid-template:auto auto/1fr 1fr;grid-auto-flow:column;gap:0 24px}.pc #lookcard .head{margin-top:0}.pc #staycard .head,.pc #updcard .head{min-height:38px;margin:0}.pc #updcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;align-content:start}.pc #upd{margin:0;min-height:38px;padding:0 18px;font-size:14px}.pc #autoupd{grid-column:1/-1}
 .pc #sheet{top:50%;bottom:auto;left:calc(50% + 102px);right:auto;width:460px;translate:-50% -50%;max-height:calc(100% - 28px);border-radius:30px;padding-bottom:20px;box-shadow:0 20px 70px rgba(0,0,0,.28);animation:pop .22s cubic-bezier(.2,1.1,.4,1);--ox:50%;--oy:50%;transform-origin:center}.pc #sheet .grab{touch-action:auto}.pc #sheet .grab:before{display:none}.pc #sheet .grab{padding-top:10px}
 .pc #toast{left:calc(204px + 24px);bottom:26px}
 }
 @media(min-width:720px) and (max-width:1019px){.pc section.on{grid-template-columns:minmax(0,1fr)}.pc #home .speeds{order:0}.pc .status{min-height:190px}.pc #profile>.card{grid-template-columns:repeat(6,minmax(0,1fr))}.pc #profile .btn{grid-column:span 2}.pc #profile #filebtn,.pc #profile #handbtn,.pc #profile #exitscan,.pc #profile #exitpaste{grid-column:span 3}.pc #profile #static{grid-column:1/-1}}
+/* Mac：背景铺到窗口最顶上，给左上角的三个按钮让出位置 */
+.mac #side{padding-top:42px}.mac main{padding-top:32px}.mac #cap{height:32px}.mac #corecard{grid-column:1/-1}@media(max-width:719px){.mac main{padding-top:44px}}
 .pc button{cursor:pointer}.pc .row[role],.pc .hsrow[role],.pc .pair{cursor:pointer}.pc .pair:hover{background:var(--sub)}.pc .pair.now:hover{background:var(--soft)}
 [hidden]{display:none!important}
 </style>
@@ -170,8 +173,8 @@ section.on{animation:tab .18s ease-out}@keyframes tab{from{opacity:0}}
 <canvas id="sky" aria-hidden="true"></canvas><div id="cap"></div>
 <main>
 <section id="home" class="on">
-  <div class="top"><h1 data-e="Dashboard">仪表盘</h1></div>
-  <div class="note" id="problem" role="alert" hidden></div>
+  <div class="lead"><div class="top"><h1 data-e="Dashboard">仪表盘</h1></div>
+  <div class="slide" id="problembox"><div><div class="note" id="problem" role="alert"></div></div></div></div>
   <div class="left">
   <div class="card status" id="status">
     <svg class="wave" viewBox="0 0 230 244"><path id="blob"/></svg><canvas id="fluid" aria-hidden="true"></canvas>
@@ -180,7 +183,6 @@ section.on{animation:tab .18s ease-out}@keyframes tab{from{opacity:0}}
       <div class="ip" id="ip"></div>
       <div class="facts"><div><small data-e="Runtime">运行时间</small><b id="time"></b></div><div><small id="mslab"></small><b id="ms"></b></div></div>
     </div>
-    <svg class="ring" id="ring" viewBox="0 0 112 112" hidden aria-hidden="true"><circle cx="56" cy="56" r="52"/><circle class="go" id="ringgo" cx="56" cy="56" r="52" pathLength="100"/></svg>
     <button class="power" id="power"><svg class="petal" viewBox="0 0 92 92"><path id="petal"/></svg><svg class="ico" viewBox="0 0 24 24"><path id="ico"/></svg></button>
   </div>
   <div class="card hs" id="hotcard">
@@ -217,7 +219,7 @@ section.on{animation:tab .18s ease-out}@keyframes tab{from{opacity:0}}
 
 <section id="nodes">
   <div class="top"><h1 id="ntitle" data-e="Exit Selection">选择出口</h1><input id="find" placeholder="搜索节点" data-ep="Search nodes" hidden><div class="acts"><button class="round" id="search" aria-label="搜索" data-ea="Search"></button><button class="round" id="test" aria-label="测延时" data-ea="Test latency"></button><button class="round" id="more" aria-label="更多" data-ea="More"><span data-i="dots"></span></button></div></div>
-  <div class="card" id="sumcard" style="padding:14px 20px"><div class="head"><span id="sumtext"></span></div><div class="bar" id="bar2" hidden><i></i></div></div>
+  <div class="card" id="sumcard" style="padding:14px 20px"><div class="head"><span id="sumtext"></span></div><div class="bar" id="bar2"><i></i></div></div>
   <button class="card auto" id="autocard"><span class="round"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2.5 6L21 11l-6.5 2.5L12 20l-2.5-6.5L3 11l6.5-2z"/></svg></span><div><b id="autoname"></b><span id="autonow"></span></div><span class="ping" id="automs"></span></button>
   <div class="list" id="grid"></div>
   <div class="empty" id="nonode" hidden><b data-e="No nodes yet">还没有节点</b><span data-e="Add a proxy profile first">先添加一份代理配置</span><br><button class="btn" data-go="profile" data-e="Open Config">去配置</button></div>
@@ -255,8 +257,9 @@ section.on{animation:tab .18s ease-out}@keyframes tab{from{opacity:0}}
   <div class="card" id="updcard">
     <div class="head"><span data-i="sync"></span><span data-e="Updates">更新</span><span class="end" id="vername"></span></div>
     <button class="btn quiet" id="upd"></button>
-    <div class="row" id="autoupd" role="switch" tabindex="0"><div><b data-e="Auto check updates">自动检查更新</b><span data-e="Ask before installing">有新版本时会问你</span></div><span class="switch" id="autosw"><i><svg viewBox="0 0 28 28"><path class="knob"/></svg></i></span></div>
+    <div class="row" id="autoupd" role="switch" tabindex="0"><div><b data-e="Auto check updates">自动检查更新</b><span data-e="Shows a dot here when available">有新版本时，这里会有小圆点</span></div><span class="switch" id="autosw"><i><svg viewBox="0 0 28 28"><path class="knob"/></svg></i></span></div>
   </div>
+  <div class="card" id="liccard"><button class="auto" id="lic"><span class="tag" data-i="file"></span><div><b data-e="Third-party licenses">第三方许可</b><span data-e="Open source components in Flow">用到的开源组件和它们的许可</span></div><span data-i="chev"></span></button></div>
 </section>
 </main>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="tint" gradientUnits="userSpaceOnUse" x1="3" y1="4" x2="21" y2="20"><stop offset="0"/><stop offset=".4"/><stop offset=".72"/><stop offset="1"/></linearGradient></defs></svg>
@@ -274,10 +277,10 @@ const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)
 const FORM=JSON.parse(app.form());
 const ZH=FORM.lang?FORM.lang==='zh':/^zh\b/i.test(navigator.language||'');
 document.documentElement.lang=ZH?'zh-CN':'en';document.documentElement.classList.toggle('dark',!!FORM.night);
-const T=(z,e)=>ZH?z:e,PC=FORM.os==='windows';
+const T=(z,e)=>ZH?z:e,MAC=FORM.os==='mac',PC=MAC||FORM.os==='windows';
 if(!ZH){all('[data-e]').forEach(e=>e.textContent=e.dataset.e);all('[data-ep]').forEach(e=>e.placeholder=e.dataset.ep);all('[data-ea]').forEach(e=>e.setAttribute('aria-label',e.dataset.ea))}
 const ICON={gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5l1.3 2.6 2.8-.7.7 2.8 2.7 1.3L18 12l1.5 2.5-2.7 1.3-.7 2.8-2.8-.7L12 20.5l-1.3-2.6-2.8.7-.7-2.8-2.7-1.3L6 12 4.5 9.5l2.7-1.3.7-2.8 2.8.7z"/>',palette:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',card:'<rect x="3" y="6" width="18" height="11" rx="3"/><path d="M7 17v3M11 17v3M7 10h4v3H7zM16 10v3"/>',status:'<rect x="3" y="4" width="18" height="16" rx="5"/><path d="M7 13h2l2-4 3 6 1.5-2H17"/>',speed:'<path d="M5 18a9 9 0 1 1 14 0z"/><path d="M12 14l3.5-4"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',wifi:'<path d="M4 11a12 12 0 0 1 16 0M7.5 14.5a7 7 0 0 1 9 0M12 18.5h.01"/>',file:'<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>',globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>',chev:'<path d="M9 5l7 7-7 7"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',dots:'<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>',sync:'<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5"/>',tray:'<rect x="3" y="4" width="18" height="14" rx="4"/><path d="M9 21h6M12 8v5M9.5 10.8L12 13.3l2.5-2.5"/>',place:'<path d="M12 21c4.6-4.6 7-8 7-11a7 7 0 0 0-14 0c0 3 2.4 6.4 7 11z"/><circle cx="12" cy="10" r="2.6"/>',locate:'<circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',bolt:'<path d="M13 2L5 13.5h5.5L9.5 22 19 10h-6z" fill="currentColor"/>',fold:'<path d="M5.5 9h13L12 17z" fill="currentColor"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',pin:'<path d="M9 3h6l-1 6 4 4H6l4-4z" fill="currentColor"/><path d="M12 13v8"/>',sort:'<path d="M4 7h16M4 12h11M4 17h6"/>',grid:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',eyeoff:'<path d="M4 4l16 16M9.5 5.9A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.5A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9"/>',qr:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><path d="M14 14h2v2M20 14v2M14 20h2M20 20h-1"/>',image:'<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9.5" r="1.5"/><path d="M5 18l5-5 3 3 3-3 4 4"/>',upload:'<path d="M6 3h8l5 5v13H6z"/><path d="M12.5 17v-6M10 13l2.5-2.5L15 13"/>',cloud:'<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10a4 4 0 0 1 .5 8"/><path d="M12 12v8M9 17l3 3 3-3"/>',edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1"/>',trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'};
-if(PC){document.documentElement.classList.add('pc');$('hotcard').remove();const say=(id,z,e)=>$(id).lastElementChild.textContent=T(z,e);say('picbtn','选图片','From image');say('handbtn','手动填写','Add manually');$('scanpic').textContent=T('选图片','From image');addEventListener('keydown',e=>{if(e.key==='Escape')back();else if((e.key==='Enter'||e.key===' ')&&e.target.matches('div[role=switch]')){e.preventDefault();e.target.click()}})}
+if(PC){document.documentElement.classList.add('pc');document.documentElement.classList.toggle('mac',MAC);$('hotcard').remove();const say=(id,z,e)=>$(id).lastElementChild.textContent=T(z,e);say('picbtn','选图片','From image');say('handbtn','手动填写','Add manually');$('scanpic').textContent=T('选图片','From image');addEventListener('keydown',e=>{if(e.key==='Escape')back();else if((e.key==='Enter'||e.key===' ')&&e.target.matches('div[role=switch]')){e.preventDefault();e.target.click()}})}
 const icon=n=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','i');s.setAttribute('viewBox','0 0 24 24');s.innerHTML=ICON[n];return s};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const setIcon=(id,n)=>{const e=$(id);if(e.dataset.now===n)return;e.dataset.now=n;e.replaceChildren(n==='spin'?el('i','spin'):icon(n))};
@@ -286,7 +289,7 @@ all('[data-i]').forEach(e=>e.append(icon(e.dataset.i)));
 const put=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
 // SVG 没有 hidden 属性，所以直接改标记。
 const hide=(id,v)=>$(id).toggleAttribute("hidden",!!v);
-let S={},seen='',seenList='',page='home',query='',hist={up:[],down:[]},toastTimer;
+let S={},lined=new Map(),unsorted=true,seen='',seenList='',page='home',query='',hist={up:[],down:[]},toastTimer;
 function petals(cx,cy,r,n,d){let p='';for(let i=0;i<=180;i++){const a=i/180*2*Math.PI,q=r*(1+d*Math.cos(n*a));p+=(i?'L':'M')+(cx+q*Math.cos(a)).toFixed(1)+' '+(cy+q*Math.sin(a)).toFixed(1)}return p+'Z'}
 $('petal').setAttribute('d',petals(46,46,42,9,.055));all('.knob').forEach(k=>k.setAttribute('d',petals(14,14,12.4,8,.075)));$('blob').setAttribute('d',petals(140,104,112,9,.05));
 function toast(m){put('toast',m);$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),m.length>40?6000:3500)}
@@ -319,7 +322,7 @@ const buzz=n=>{try{app.buzz(n)}catch(e){}};
 const dock=(()=>{
   const nav=$('dock'),lens=$('lens'),[base,hot]=nav.querySelectorAll('.cells'),glow=nav.querySelector('.glow'),still=matchMedia('(prefers-reduced-motion:reduce)');
   const TABS=[[T('仪表盘','Dashboard'),'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'],[T('代理','Proxies'),'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'],[T('配置','Config'),'<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'],[T('设置','Settings'),ICON.gear]];
-  for(const box of[base,hot])TABS.forEach(([name,path],i)=>{const b=el(box===base?'button':'div'),s=icon('chev');s.innerHTML=path;b.append(s,el('span','',name));if(box===base){b.setAttribute('role','tab');b.setAttribute('aria-label',name);b.onclick=e=>{if(e.detail===0)go(PAGES[i])}}box.append(b)});
+  for(const box of[base,hot])TABS.forEach(([name,path],i)=>{const b=el(box===base?'button':'div'),s=icon('chev');s.innerHTML=path;b.append(s,el('span','',name));if(i===3)b.append(el('i','dot'));if(box===base){b.setAttribute('role','tab');b.setAttribute('aria-label',name);b.onclick=e=>{if(e.detail===0)go(PAGES[i])}}box.append(b)});
   const LAST=TABS.length-1,timed=(d,b=0)=>[(2*Math.PI/d)**2,4*Math.PI*(1-b)/d],damped=(k,r)=>[k,2*r*Math.sqrt(k)];
   const TRACK=timed(.12),PRESS=damped(311,.593),FOLLOW=damped(1024,.9),LIFT=timed(.25),TRAVEL=timed(.4,.15),JELLY=damped(100,.4),FADE=timed(.2),PAD=5;
   const spring=(v,rest=.001)=>({v,s:0,t:v,p:TRAVEL,rest,to(t,p){this.t=t;this.p=p;run()},step(d){const[k,c]=this.p;this.a=k*(this.t-this.v)-c*this.s;this.s+=this.a*d;this.v+=this.s*d;if(Math.abs(this.t-this.v)<this.rest&&Math.abs(this.s)<this.rest*20){this.v=this.t;this.s=0;return false}return true}});
@@ -353,7 +356,7 @@ const dock=(()=>{
 // ---------- 电脑上的左侧菜单 ----------
 const side=(()=>{const box=$('side');if(!PC)return{to(){},draw(){}};
   const brand=el('div','brand'),logo=el('img');logo.src='icon.png';logo.alt='';brand.append(logo,el('span','','Flow'));box.append(brand);
-  const from=$('dock').querySelector('.cells').children,items=PAGES.map((p,i)=>{const b=el('button'),s=from[i].querySelector('svg').cloneNode(true);b.setAttribute('role','tab');b.append(s,el('span','',from[i].textContent));b.onclick=()=>go(p);box.append(b);return b});
+  const from=$('dock').querySelector('.cells').children,items=PAGES.map((p,i)=>{const b=el('button'),s=from[i].querySelector('svg').cloneNode(true);b.setAttribute('role','tab');b.append(s,el('span','',from[i].textContent));if(p==='settings')b.append(el('i','dot'));b.onclick=()=>go(p);box.append(b);return b});
   const foot=el('div','flowing'),c=el('canvas');c.id='cs';foot.append(c);for(const[k,i]of[['sup','up'],['sdown','down']]){const r=el('div'),b=el('b');b.id=k;r.append(icon(i),b);foot.append(r)}box.append(foot);
   return{to(n){items.forEach((b,i)=>b.setAttribute('aria-selected',String(i===n)))},
     draw(on,ink,blue){for(const k of['up','down']){const[n,u]=size(on?S[k]:0);put('s'+k,n+' '+u+'/s')}const top=Math.max(...hist.up,...hist.down);graph('cs',hist.up,ink,top);graph('cs',hist.down,blue,top,false)}}})();
@@ -437,12 +440,12 @@ const using=()=>S.fixed||S.via||'',unit=()=>S.chained?T('组合','routes'):T('�
 function drawNodes(){
   if(page!=='nodes')return;const total=S.nodes||0,busy=S.busy,now=using();
   hide('nonode',!!total);for(const id of['sumcard','autocard','more','search','test'])hide(id,!total);put('sumtext',busy?T('正在测延时 ','Testing ')+S.done+' / '+total:S.tested?T('能用的'+unit()+' ','Available '+unit()+': ')+S.good+' / '+total:T('共 '+total+' 个'+unit()+'，点右上角测延时',total+' '+unit()+', tap bolt to test'));put('autoname',S.chained?T('自动用延时最低的组合','Auto lowest latency route'):T('自动用延时最低的节点','Auto lowest latency node'));
-  hide('bar2',!busy);if(busy)$('bar2').firstElementChild.style.width=(total?S.done/total*100:0)+'%';setIcon('test',busy?'spin':'bolt');$('test').disabled=busy||!total;$('autocard').classList.toggle('sel',!S.fixed);
-  const key=[S.version,S.fixed,S.via,busy,query,S.chained,S.profileId,JSON.stringify(V)].join('|');if(seen===key)return;seen=key;
+  for(const id of['bar2','sumcard'])$(id).classList.toggle('on',!!busy);if(busy)$('bar2').firstElementChild.style.width=(total?S.done/total*100:0)+'%';setIcon('test',busy?'spin':'bolt');$('test').disabled=busy||!total;$('autocard').classList.toggle('sel',!S.fixed);
+  const key=[S.version,S.fixed,S.via,busy,S.quiet,query,S.chained,S.profileId,JSON.stringify(V)].join('|');if(seen===key)return;seen=key;
   let list=JSON.parse(app.pairs());const low=busy?null:list.reduce((m,p)=>p.d>0&&(!m||p.d<m.d)?p:m,null),rank=d=>d>0?d:d===0?2e6:3e6,cur=list.find(p=>p.n===(S.fixed?(low&&low.n):(S.via||(low&&low.n))));
   put('autonow',S.fixed?T('点这里改回自动','Tap to switch back to Auto'):low?lead()+(S.via||low.n):T('测完延时后自动选','Selected automatically after test'));hide('automs',!(cur&&cur.d>0));if(cur&&cur.d>0){put('automs',String(cur.d));$('automs').className='ping '+tone(cur.d)}
-  // 测的时候保持原来的顺序，免得边测边跳；测完再把最低的排到最前。
-  if(!busy&&V.sort==='delay')list.sort((a,b)=>rank(a.d)-rank(b.d));if(V.sort==='name')list.sort((a,b)=>a.n.localeCompare(b.n,ZH?'zh':'en'));
+  // 测的时候保持现在的顺序，免得边测边跳；测完再把最低的排到最前。
+  if(V.sort==='delay'){if(busy)unsorted=true;if(busy||S.quiet&&!unsorted){const at=p=>lined.has(p.n)?lined.get(p.n):1e6;list.sort((a,b)=>at(a)-at(b))}else{list.sort((a,b)=>rank(a.d)-rank(b.d));lined=new Map(list.map((p,i)=>[p.n,i]));unsorted=false}}if(V.sort==='name')list.sort((a,b)=>a.n.localeCompare(b.n,ZH?'zh':'en'));
   if(V.hideBad)list=list.filter(p=>p.d!==-2);if(query)list=list.filter(p=>p.n.toLowerCase().includes(query.toLowerCase()));
   const box=document.createDocumentFragment();
   for(const p of list){const row=el('div','pair'+(p.n===now?' now':'')),name=el('b'),ping=el('button','ping'+(p.d>0||p.d===-2?' '+tone(p.d):''));row.setAttribute('role','button');row.tabIndex=0;if(S.chained)name.append(el('i','',lead()));name.append(p.n);row.append(name);
@@ -529,10 +532,11 @@ $('flag').onerror=()=>hide('flag',true);$('ipnew').onclick=()=>{buzz(0);app.chec
 // ---------- 仪表盘 ----------
 function draw(){
   const on=S.phase==='running',busy=S.phase==='pairing';fluid.show(on&&!S.broken);turnPower(busy?5:on&&!S.broken?1:0);turnBack(busy?2.4:0);turnKnob(S.wish?8:S.hotOn?1.6:0);
-  put('pill',on?(S.broken?T('链路中断','Disconnected'):T('● 运行中','● Running')):busy?T('配对中 ','Testing ')+S.done+'/'+S.nodes:S.problem?T('没有连接','Failed'):T('已停止','Stopped'));$('pill').className='pill '+(on?(S.broken?'bad':'ok'):busy?'busy':S.problem?'bad':'');
+  put('pill',on?(S.broken?T('链路中断','Disconnected'):S.exposed?T('本机没走代理','Not protected'):T('● 运行中','● Running')):busy?T('配对中 ','Testing ')+S.done+'/'+S.nodes:S.problem?T('没有连接','Failed'):T('已停止','Stopped'));$('pill').className='pill '+(on?(S.broken||S.exposed?'bad':'ok'):busy?'busy':S.problem?'bad':'');
   put('ip',on?(shown(S.ip)||(S.ipBusy?T('正在查看出口…','Checking exit IP…'):T('点这里查看出口 IP','Tap to check exit IP'))):busy?T('正在配对…','Testing routes…'):T('未连接','Disconnected'));put('time',on?clock(S.secs):'--');put('mslab',S.chained?T('组合延时','Chain delay'):T('延时','Delay'));put('ms',on&&S.delay>0?S.delay+' ms':'--');
   $('power').setAttribute('aria-label',on||busy?T('停止','Stop'):T('启动','Start'));$('ico').setAttribute('d',on||busy?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 3.5v17l14-8.5z');
-  hide('ring',!busy);$('ringgo').style.strokeDasharray=(busy&&S.nodes?Math.max(1,S.done/S.nodes*100):0)+' 100';hide('problem',!S.problem);put('problem',S.problem||'');
+  // 收起来的时候留着原来的字，免得先空了再合上。
+  if(S.problem)put('problem',S.problem);$('problembox').classList.toggle('on',!!S.problem);
   for(const k of['up','down']){const[n,u]=size(on?S[k]:0);put(k,n);put(k+'u',u+'/s');put(k+'t',T('总计 ','Total ')+amount(on?S[k+'Total']:0))}
   if(page==='home'){const c=getComputedStyle(document.documentElement);graph('cu',hist.up,c.getPropertyValue('--dim').trim());graph('cd',hist.down,c.getPropertyValue('--accent').trim())}if(PC){const c=getComputedStyle(document.documentElement);side.draw(on,c.getPropertyValue('--dim').trim(),c.getPropertyValue('--accent').trim())}
   drawIp(on);put('fixed2',S.chained?S.server:T('没有填','Not set'));put('fixed3',S.chained?T('点一下修改，或者清空','Tap to edit or clear'):T('现在直接走代理。点一下填写','Direct via proxy. Tap to set'));{const x=S.exitType;put('exitkind',!S.chained?'':x==='https'?'HTTPS':x==='socks5s'?'SOCKS5 (TLS)':x==='socks5'?'SOCKS5':x==='http'?'HTTP':TYPES[x]||x)}
@@ -545,13 +549,18 @@ function drawHotspot(){
 const seg=(id,list,f)=>{for(const[v,t]of list){const b=el('button','',t);b.setAttribute('role','radio');b.dataset.v=v;b.onclick=()=>{buzz(0);f(v);tick()};$(id).append(b)}},mark=(id,v)=>{for(const b of $(id).children){const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on))}};
 seg('theme',[['',T('跟随系统','System')],['light',T('浅色','Light')],['dark',T('深色','Dark')]],v=>app.theme(v));
 seg('lang',[['',T('跟随系统','System')],['zh','中文'],['en','English']],v=>{if(v!==S.langSet)app.lang(v)});
-function drawSettings(){if(PC){hide('staycard',false);$('staysw').className='switch'+(S.stay?' on':'');$('stayrow').setAttribute('aria-checked',String(!!S.stay));put('staytext',S.stay?T('收到右下角，代理不断开','Stays in the notification area, still connected'):T('关窗口就退出，代理一起断开','Closing the window quits and disconnects'))}mark('theme',S.theme);mark('lang',S.langSet);$('tunsw').className='switch'+(S.tun?' on':'');$('tunrow').setAttribute('aria-checked',String(S.tun));put('tuntext',S.tun?T(PC?'电脑所有流量都走代理':'手机所有流量都走代理','All traffic is proxied'):T('已关 · ','Off · ')+(PC?T('系统代理 ','System proxy '):T('本机代理 ','Local proxy '))+'127.0.0.1:'+S.port)}
+function drawSettings(){if(PC){hide('staycard',false);$('staysw').className='switch'+(S.stay?' on':'');$('stayrow').setAttribute('aria-checked',String(!!S.stay));put('staytext',S.stay?MAC?T('留在菜单栏，代理不断开','Stays in the menu bar, still connected'):T('收到右下角，代理不断开','Stays in the notification area, still connected'):T('关窗口就退出，代理一起断开','Closing the window quits and disconnects'))}mark('theme',S.theme);mark('lang',S.langSet);$('tunsw').className='switch'+(S.tun?' on':'');$('tunrow').setAttribute('aria-checked',String(S.tun));put('tuntext',S.tun?T(PC?'电脑所有流量都走代理':'手机所有流量都走代理','All traffic is proxied'):T('已关 · ','Off · ')+(PC?T('系统代理 ','System proxy '):T('本机代理 ','Local proxy '))+'127.0.0.1:'+S.port)}
 $('tunrow').onclick=()=>{buzz(0);if(!S.tun){app.tun(true);setTimeout(tick,150);return}ask(T('关掉虚拟网卡？','Turn off virtual adapter?'),PC?T('关掉后改用系统代理。浏览器仍走代理，不认系统代理的程序（例如部分游戏、命令行工具）会直接联网，不走静态 IP。','Flow will use the system proxy instead. Browsers stay proxied; apps that ignore the system proxy will connect directly.'):T('关掉后，手机上的应用会直接用自己的网络，不走代理，除非你在应用里单独填代理。','Apps will use your direct network unless you set the proxy in each app.'),T('关掉','Turn off'),()=>{app.tun(false);setTimeout(tick,150)})};
 $('stayrow').onclick=()=>{app.stay(!S.stay);tick()};
+$('lic').onclick=()=>{sheet(T('第三方许可','Third-party licenses'),[],()=>{});$('sheet').append(el('div','paper',app.licenses()||T('打不开许可文件','Cannot open the license file')))};
+// Mac 的后台程序要单独卸载，只把 App 拖进废纸篓删不掉。
+if(MAC){const c=$('liccard').cloneNode(true),b=c.querySelector('button');c.id='corecard';b.id='corerm';b.querySelector('.tag').replaceChildren(icon('trash'));b.querySelector('b').textContent=T('卸载后台程序','Remove background service');b.querySelector('div>b+span').textContent=T('删掉 Flow 之前先点这里','Do this before deleting Flow');$('liccard').after(c);
+  b.onclick=()=>ask(T('卸载后台程序？','Remove background service?'),T('会先停止代理，再要你输入开机密码。订阅和静态 IP 会留着。','The proxy will stop, then macOS will ask for your password. Your profiles and static IP are kept.'),T('卸载','Remove'),()=>app.removeCore())}
 // ---------- 更新 ----------
-let asked='';function drawUpdate(){const n=S.newVer,go2=S.loading>=0;put('vername',T('现在是 ','Current ')+S.ver);put('upd',go2?T('正在下载 ','Downloading ')+S.loading+'%':n?T('更新到 ','Update to ')+n:T('检查更新','Check for updates'));$('upd').disabled=go2;$('autosw').className='switch'+(S.autoUpdate?' on':'');$('autoupd').setAttribute('aria-checked',String(!!S.autoUpdate));if(n&&!go2&&asked!==n&&S.newLater!==n&&$('shade').hidden&&$('scan').hidden){asked=n;askUpdate()}}
+// 发现新版本只在「设置」和更新那一行显示小圆点；用户自己点了「检查更新」才弹出来。
+let wanted=0;function drawUpdate(){const n=S.newVer,go2=S.loading>=0;put('vername',T('现在是 ','Current ')+S.ver);put('upd',go2?T('正在下载 ','Downloading ')+S.loading+'%':n?T('更新到 ','Update to ')+n:T('检查更新','Check for updates'));$('upd').disabled=go2;$('autosw').className='switch'+(S.autoUpdate?' on':'');$('autoupd').setAttribute('aria-checked',String(!!S.autoUpdate));$('upd').classList.toggle('new',!!n&&!go2);document.documentElement.classList.toggle('news',!!n&&S.newLater!==n);if(n&&!go2&&Date.now()<wanted&&$('shade').hidden&&$('scan').hidden){wanted=0;askUpdate()}}
 const askUpdate=()=>ask(T('有新版本 ','New version ')+S.newVer,(S.newNotes||T('要现在更新吗？','Install update now?'))+T('\n\n更新时代理会断开一下。','\n\nProxy will briefly disconnect during installation.'),T('更新','Update'),()=>{app.update();toast(T('开始下载，好了会让你确认安装','Downloading update…'));setTimeout(tick,300)},T('以后再说','Later'),()=>app.laterUpdate(S.newVer));
-$('upd').onclick=()=>{if(S.newVer)askUpdate();else{asked='';app.checkUpdate()}};$('autoupd').onclick=()=>{app.autoUpdate(!S.autoUpdate);tick()};
+$('upd').onclick=()=>{if(S.newVer)askUpdate();else{wanted=Date.now()+4e4;app.checkUpdate()}};$('autoupd').onclick=()=>{app.autoUpdate(!S.autoUpdate);tick()};
 function tick(beat){try{S=JSON.parse(app.state());if(beat===true||!hist.up.length){const on=S.phase==='running';for(const k of['up','down']){hist[k].push(on?S[k]:0);if(hist[k].length>40)hist[k].shift()}}draw()}catch(e){console.error(e)}}
 all('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 $('power').onclick=()=>{if(!S.nodes&&S.phase==='stopped'){toast(T('先添加一份代理配置','Add a proxy profile first'));go('profile');return}buzz(0);app.toggle();tick()};

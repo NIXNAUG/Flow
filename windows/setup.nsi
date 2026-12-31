@@ -2,7 +2,7 @@
 Unicode true
 ManifestDPIAware true
 !ifndef VERSION
-  !define VERSION "26.3"
+  !define VERSION "26.4"
 !endif
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Flow"
 !include MUI2.nsh
@@ -17,7 +17,9 @@ InstallDir "$PROGRAMFILES64\Flow"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Flow ${VERSION}"
-VIProductVersion "${VERSION}.0.0"
+; 版本号可以是 26.4，也可以是 26.4.1，这里要补成四段。
+!searchparse /noerrors "${VERSION}.0.0.0" "" V1 "." V2 "." V3 "."
+VIProductVersion "${V1}.${V2}.${V3}.0"
 VIAddVersionKey "ProductName" "Flow"
 VIAddVersionKey "FileDescription" "Flow Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -89,6 +91,7 @@ Section
   SetOutPath "$INSTDIR"
   File "/oname=Flow.exe" "${EXE}"
   File "/oname=LICENSE.txt" "..\LICENSE"
+  File "/oname=THIRD_PARTY.txt" "..\assets\THIRD_PARTY.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Flow.lnk" "$INSTDIR\Flow.exe"
   CreateShortcut "$DESKTOP\Flow.lnk" "$INSTDIR\Flow.exe"
@@ -113,6 +116,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Flow.exe"
   Delete "$INSTDIR\Flow-Setup.exe"
   Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD_PARTY.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Flow.lnk"

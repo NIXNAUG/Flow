@@ -1,0 +1,5 @@
+package org.json; import java.util.*;
+public class JSONArray { final List<Object> v=new ArrayList<>(); public JSONArray(){} public JSONArray(String s) throws JSONException{ Object o=JSONObject.parse(s); if(!(o instanceof JSONArray)) throw new JSONException("not an array"); v.addAll(((JSONArray)o).v); }
+ public int length(){return v.size();} public JSONArray put(Object o){v.add(o);return this;} public JSONArray put(int i,Object o){ while(v.size()<=i) v.add(JSONObject.NULL); v.set(i,o); return this; }
+ public Object get(int i) throws JSONException{ if(i>=v.size()) throw new JSONException("index "+i); return v.get(i);} public JSONObject getJSONObject(int i) throws JSONException{ Object o=get(i); if(o instanceof JSONObject) return (JSONObject)o; throw new JSONException("not an object"); }
+ public JSONObject optJSONObject(int i){ return i<v.size()&&v.get(i) instanceof JSONObject?(JSONObject)v.get(i):null; } public String getString(int i) throws JSONException{ return String.valueOf(get(i)); } public String toString(){ StringBuilder b=new StringBuilder(); JSONObject.write(b,this); return b.toString(); } }

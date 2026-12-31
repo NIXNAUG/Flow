@@ -211,7 +211,13 @@ func open() {
 	metric := func(n int) int { v, _, _ := systemMetrics.Call(uintptr(n)); return int(int32(v)) }
 	icon, small = load(metric(11)), load(metric(49))
 	cursor, _, _ := loadCursor.Call(0, 32512)
-	brush, _, _ := solidBrush.Call(0xf1edee)
+	// 网页画出来之前先露出的底色，要和界面一致，不然深色时会闪一下白。
+	back, web := uintptr(0xf1edee), "FFEEEDF1"
+	if dark() {
+		back, web = 0x161312, "FF121316"
+	}
+	_ = os.Setenv("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", web)
+	brush, _, _ := solidBrush.Call(back)
 	created, _, _ := registerMessage.Call(uintptr(unsafe.Pointer(u16("TaskbarCreated"))))
 	taskbarCreated = created
 
@@ -236,7 +242,7 @@ func open() {
 		uintptr(left), uintptr(top), uintptr(width), uintptr(height), 0, 0, instance, 0)
 	tray(0, "", "")
 	go watchTray()
-	paintTitle(get().Theme == "dark" || get().Theme == "" && systemDark())
+	paintTitle(dark())
 	show()
 }
 
@@ -368,7 +374,7 @@ func windowProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case wmPowerBroadcast:
 		if w == 0x12 {
-			engine.post(engine.wake)
+			go engine.wake()
 		}
 		return 1
 	case wmDestroy:

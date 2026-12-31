@@ -201,7 +201,7 @@ final class Share {
                 spare = tun.dup();
                 // 从这里起归核心所有，核心撤掉监听时会关闭它。
                 coreFd = tun.detachFd();
-                if (!host.reconfigure()) return;
+                if (!host.reconfigure()) throw new IOException(Lang.t("配置没有换上", "Config was not applied"));
             }
             prepared = true;
             problem = "";
@@ -216,6 +216,17 @@ final class Share {
             problem = Lang.t("免设置没开起来：", "Failed to start auto hotspot: ") + e.getMessage();
         }
         host.changed();
+    }
+
+    /** 核心关掉了它那份 TUN：用留着的备份再给它一份，不能拿原来的编号，那可能已经是别的文件了。 */
+    void renew() {
+        if (coreFd == 0) return;
+        coreFd = 0;
+        try {
+            if (spare != null) coreFd = spare.dup().detachFd();
+        } catch (IOException e) {
+            Log.w(TAG, "renew", e);
+        }
     }
 
     /** 核心靠非阻塞读才能随时关掉 TUN。系统打开时本来就是，这里只防个别机型改过。 */

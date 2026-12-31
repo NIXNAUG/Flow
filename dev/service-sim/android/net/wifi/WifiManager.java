@@ -1,0 +1,1 @@
+package android.net.wifi; public class WifiManager { public static class MulticastLock { public void acquire(){} public void release(){} public boolean isHeld(){return false;} } public MulticastLock createMulticastLock(String t){return new MulticastLock();} }

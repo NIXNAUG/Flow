@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,7 +29,6 @@ import org.json.JSONObject;
 /** 查 GitHub 上有没有新版本。只问不装：用户点了更新才下载，装之前核对签名，最后由系统再确认一次。 */
 final class Updater {
     static final String REPO = "NIXNAUG/Flow";
-    static final String INSTALLED = "io.github.nixnaug.flow.INSTALL_RESULT";
     private static final String TAG = "Flow";
     private static final long EVERY = 12 * 3600000L;
 
@@ -39,6 +39,8 @@ final class Updater {
     static volatile int progress = -1;
     private static volatile String link = "";
     private static volatile String digest = "";
+    /** 这一次更新的口令，系统安装器回话时原样带回来，对不上的不理。 */
+    static volatile String token = "";
 
     private Updater() {}
 
@@ -114,9 +116,13 @@ final class Updater {
                     in.close();
                     to.close();
                 }
-                Intent back = new Intent(c, MainActivity.class).setAction(INSTALLED).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                byte[] random = new byte[16];
+                new SecureRandom().nextBytes(random);
+                token = hex(random);
+                // 接收的组件不对外开放，别的应用发不进来。
+                Intent back = new Intent(c, InstallReceiver.class).putExtra(InstallReceiver.TOKEN, token);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                session.commit(PendingIntent.getActivity(c, 7, back, flags).getIntentSender());
+                session.commit(PendingIntent.getBroadcast(c, 7, back, flags).getIntentSender());
             } finally {
                 session.close();
             }
@@ -137,15 +143,19 @@ final class Updater {
             } finally {
                 in.close();
             }
-            StringBuilder hex = new StringBuilder();
-            for (byte b : sha.digest()) hex.append(String.format("%02x", b));
-            if (!hex.toString().equalsIgnoreCase(digest)) throw new IOException(Lang.t("安装包没下载完整，请再试一次", "Incomplete download. Please try again"));
+            if (!hex(sha.digest()).equalsIgnoreCase(digest)) throw new IOException(Lang.t("安装包没下载完整，请再试一次", "Incomplete download. Please try again"));
         }
         PackageInfo fresh = c.getPackageManager().getPackageArchiveInfo(file.getPath(), PackageManager.GET_SIGNATURES);
         PackageInfo mine = c.getPackageManager().getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNATURES);
         if (fresh == null || !c.getPackageName().equals(fresh.packageName) || !same(fresh.signatures, mine.signatures)) {
             throw new IOException(Lang.t("安装包的签名不对，没有安装", "APK signature mismatch. Installation cancelled"));
         }
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : bytes) hex.append(String.format("%02x", b));
+        return hex.toString();
     }
 
     private static boolean same(Signature[] a, Signature[] b) {

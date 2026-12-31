@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const version = "26.3"
+const version = "26.4"
 
 var (
 	logMu   sync.Mutex
@@ -33,15 +33,9 @@ func logLine(text string) {
 
 // boot 打开设置、日志和本机服务，返回界面的地址。
 func boot(dir string) (string, error) {
-	if err := openStore(dir); err != nil {
+	if err := ready(dir); err != nil {
 		return "", err
 	}
-	logFile, _ = os.Create(logPath())
-	setHome(filepath.Join(home, "core"))
-	watchLog(logLine)
-	restoreSystemProxy()
-	engine.load(currentNodes())
-	go engine.loop()
 	if get().AutoUpdate {
 		go func() {
 			if _, err := checkUpdate(); err != nil {
@@ -50,6 +44,20 @@ func boot(dir string) (string, error) {
 		}()
 	}
 	return serve()
+}
+
+// ready 打开设置和日志，让核心待命。
+func ready(dir string) error {
+	if err := openStore(dir); err != nil {
+		return err
+	}
+	logFile, _ = os.Create(logPath())
+	setHome(filepath.Join(home, "core"))
+	watchLog(logLine)
+	restoreSystemProxy()
+	engine.use(engine.match(currentNodes()))
+	go engine.loop()
+	return nil
 }
 
 // quit 收尾：先关掉虚拟网卡和系统代理，再退出。

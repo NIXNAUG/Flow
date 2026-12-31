@@ -82,7 +82,7 @@ func checkUpdate() (bool, error) {
 	defer update.mu.Unlock()
 	update.latest = ""
 	for _, a := range release.Assets {
-		if strings.HasSuffix(a.Name, ".exe") && newer(found, version) {
+		if strings.HasSuffix(a.Name, installerExt) && newer(found, version) {
 			update.latest, update.notes, update.link, update.digest = found, strings.TrimSpace(release.Body), a.Link, strings.TrimPrefix(a.Digest, "sha256:")
 			return true, nil
 		}
@@ -131,7 +131,7 @@ func installUpdate() error {
 		return err
 	}
 	defer response.Body.Close()
-	path := filepath.Join(updateDir(), "Flow-Setup.exe")
+	path := filepath.Join(updateDir(), installerName)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o700)
 	if err != nil {
 		return err

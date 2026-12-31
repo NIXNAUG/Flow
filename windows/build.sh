@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 version=$(sed -n 's/^const version = "\(.*\)"/\1/p' windows/main.go)
 out="$PWD/build"
 mkdir -p "$out"
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags "with_gvisor no_tailscale" -ldflags "-s -w -H windowsgui" -o "$out/Flow.exe" ./windows
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags "with_gvisor no_tailscale no_zerotier no_easytier" -ldflags "-s -w -H windowsgui" -o "$out/Flow.exe" ./windows
 echo "完成 $out/Flow.exe"
 if command -v makensis >/dev/null; then
   makensis -INPUTCHARSET UTF8 -V2 "-DVERSION=$version" "-DEXE=$out/Flow.exe" "-DOUT=$out/Flow-Setup-$version.exe" windows/setup.nsi

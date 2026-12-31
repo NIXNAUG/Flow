@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.nixnaug.flow"
-    android:versionCode="2611"
-    android:versionName="26.3">
+    android:versionCode="2612"
+    android:versionName="26.4">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
@@ -73,6 +73,11 @@
             android:name=".ShellProvider"
             android:authorities="io.github.nixnaug.flow.helper"
             android:exported="true" />
+
+        <!-- 应用内更新的结果。只收系统安装器通过 PendingIntent 发回来的。 -->
+        <receiver
+            android:name=".InstallReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

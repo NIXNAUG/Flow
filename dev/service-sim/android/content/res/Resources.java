@@ -1,0 +1,1 @@
+package android.content.res; public class Resources { public static Resources getSystem(){return new Resources();} public Configuration getConfiguration(){return new Configuration();} public static class Configuration { public L getLocales(){return new L();} } public static class L { public java.util.Locale get(int i){return java.util.Locale.CHINA;} } }

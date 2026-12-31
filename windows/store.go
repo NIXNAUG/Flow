@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -45,19 +46,49 @@ var (
 	prefsMu sync.Mutex
 )
 
+// saved 是上次存好的内容，下次保存前先写进备份。
+var saved []byte
+
 func openStore(dir string) error {
 	home = dir
 	if err := os.MkdirAll(filepath.Join(home, "core"), 0o700); err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(home, "settings.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	path := filepath.Join(home, "settings.json")
+	data, err := os.ReadFile(path)
+	missing := errors.Is(err, os.ErrNotExist)
+	if err != nil && !missing {
 		return err
 	}
-	return json.Unmarshal(data, &prefs)
+	if !missing && readSettings(data) {
+		return nil
+	}
+	backup, backupErr := os.ReadFile(path + ".bak")
+	if missing && errors.Is(backupErr, os.ErrNotExist) {
+		return nil // 第一次打开
+	}
+	if !missing {
+		// 坏文件留着，以后还能翻出来看。
+		_ = os.Rename(path, path+".bad")
+	}
+	if backupErr == nil && readSettings(backup) {
+		say(t("设置文件损坏了，已经换回上一次的备份。请核对一下静态 IP 和配置", "The settings file was damaged. The last backup was restored. Please check your static IP and profiles"))
+		return writeFile(path, backup)
+	}
+	// 不知道以前填没填静态 IP，不能当成没填：标成读不出来，等用户重新填或者清空。
+	prefs.Exit = json.RawMessage(`"damaged"`)
+	say(t("设置文件和备份都损坏了，已经恢复成默认设置。请重新填写静态 IP 和配置", "The settings file and its backup were damaged. Defaults were restored. Please enter your static IP and profiles again"))
+	return nil
+}
+
+// readSettings 读得出来才换上。空文件、全是 0、半截内容都不算。
+func readSettings(data []byte) bool {
+	fresh := prefs
+	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) || json.Unmarshal(data, &fresh) != nil {
+		return false
+	}
+	prefs, saved = fresh, data
+	return true
 }
 
 func get() settings {
@@ -71,18 +102,33 @@ func get() settings {
 func edit(change func(*settings)) {
 	prefsMu.Lock()
 	change(&prefs)
-	data, _ := json.MarshalIndent(prefs, "", "  ")
-	err := writeFile(filepath.Join(home, "settings.json"), data)
+	data, err := json.MarshalIndent(prefs, "", "  ")
+	path := filepath.Join(home, "settings.json")
+	if err == nil && saved != nil {
+		err = writeFile(path+".bak", saved)
+	}
+	if err == nil {
+		err = writeFile(path, data)
+	}
+	if err == nil {
+		saved = data
+	}
 	prefsMu.Unlock()
 	if err != nil {
 		say(t("设置没有存上：", "Could not save settings: ") + err.Error())
 	}
 }
 
-// writeFile 先写到旁边再换过去，断电也不会留下半个文件。
+// writeFile 先写到旁边，真正落到磁盘上再换过去，断电也不会留下半个文件。
 func writeFile(path string, data []byte) error {
 	temp := path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
+	file, err := os.OpenFile(temp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	if err = errors.Join(err, file.Sync(), file.Close()); err != nil {
+		_ = os.Remove(temp)
 		return err
 	}
 	return os.Rename(temp, path)
@@ -139,7 +185,8 @@ func loadNodes(id string) []node {
 	if data, err := os.ReadFile(nodesFile(id)); err == nil {
 		_ = decode(data, &nodes)
 	}
-	return nodes
+	// 以前存下的文件里可能有现在不要的节点。
+	return cleanNodes(nodes)
 }
 
 func currentNodes() []node {

@@ -3,5 +3,5 @@ package assets
 
 import "embed"
 
-//go:embed index.html jsqr.js flags.js
+//go:embed index.html jsqr.js flags.js THIRD_PARTY.txt
 var Files embed.FS

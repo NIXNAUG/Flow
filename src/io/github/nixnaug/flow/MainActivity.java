@@ -9,7 +9,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -165,27 +164,33 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 系统安装器的回话：要用户确认，或者没装成。 */
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if (!Updater.INSTALLED.equals(intent.getAction())) return;
-        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) startActivity(confirm);
-        } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-            toast(Lang.t("没有装上：", "Installation failed: ") + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+    /** 等着打开的系统安装确认页，由 InstallReceiver 放进来。 */
+    static volatile Intent confirm;
+    private static MainActivity front;
+
+    /** 主线程调用。界面不在前面时先不弹，回到 App 再弹。 */
+    static void askInstall() {
+        Intent page = confirm;
+        if (front == null || page == null) return;
+        confirm = null;
+        try {
+            front.startActivity(page);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "install", e);
         }
     }
 
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
+        front = this;
+        askInstall();
         // 回到 App 时，隔得久了就重测，列表和实际用的都是新的。
-        if (ProxyService.running && !Pairing.busy && System.currentTimeMillis() - Pairing.tested > 120000) send(ProxyService.TEST);
+        if (ProxyService.running && !Pairing.busy && System.currentTimeMillis() - Pairing.tested > 120000) send(ProxyService.FRESHEN);
     }
 
     @Override protected void onPause() {
+        if (front == this) front = null;
         web.onPause();
         super.onPause();
     }
@@ -558,9 +563,12 @@ public class MainActivity extends Activity {
             if (on) refreshVia();
             String now = !on ? "" : fixed.isEmpty() ? via : fixed;
             Pairing.Pair current = now.isEmpty() ? null : Pairing.find(now);
-            Pairing.Pair fixedPair = fixed.isEmpty() ? null : Pairing.find(fixed);
-            boolean isBroken = on && (ProxyService.broken
-                    || (tested && !Pairing.busy && (fixedPair != null ? fixedPair.delay <= 0 : good == 0)));
+            boolean isBroken = on && ProxyService.broken;
+            String exposed = on ? ProxyService.exposed : "", problem = ProxyService.problem, notice = ProxyService.notice;
+            if (!notice.isEmpty()) {
+                ProxyService.notice = "";
+                toast(notice);
+            }
             long[] speed = traffic(on ? Mobile.getTraffic(false) : null);
             long[] total = traffic(on ? Mobile.getTotalTraffic(false) : null);
             if (on && !isBroken && !ProxyService.exitBusy) {
@@ -568,11 +576,18 @@ public class MainActivity extends Activity {
                 // 只有界面开着时才会走到这里，后台不会去查。
                 else if (prefs.ipAuto() && SystemClock.elapsedRealtime() - ProxyService.exitAt > IP_MILLIS) lookUp(true);
             }
+            // 静态 IP 读不出来时也要能显示界面，不能当成没填。
+            boolean filled = true;
+            try {
+                filled = prefs.exit() != null;
+            } catch (IllegalStateException e) {
+                if (problem.isEmpty()) problem = e.getMessage();
+            }
             JSONObject s = new JSONObject()
                     .put("phase", on ? "running" : pairing ? "pairing" : "stopped")
-                    .put("problem", ProxyService.problem)
+                    .put("problem", problem.isEmpty() ? exposed : problem).put("exposed", !exposed.isEmpty())
                     .put("broken", isBroken)
-                    .put("busy", Pairing.busy).put("done", Pairing.done.get())
+                    .put("busy", Pairing.busy).put("quiet", Pairing.quiet).put("done", Pairing.done.get())
                     .put("nodes", pairs.size()).put("good", good).put("tested", tested)
                     .put("version", Pairing.version.get())
                     .put("via", now).put("fixed", fixed)
@@ -582,7 +597,7 @@ public class MainActivity extends Activity {
                     .put("secs", on ? (SystemClock.elapsedRealtime() - ProxyService.since) / 1000 : 0)
                     .put("up", speed[0]).put("down", speed[1])
                     .put("upTotal", total[0]).put("downTotal", total[1])
-                    .put("chained", prefs.exit() != null).put("server", exitLabel())
+                    .put("chained", filled).put("server", exitLabel())
                     .put("exitType", exitType())
                     .put("phoneOn", ProxyService.phoneOn).put("tun", prefs.tun()).put("port", ChainConfig.PORT)
                     .put("theme", prefs.theme()).put("langSet", prefs.lang())
@@ -619,6 +634,7 @@ public class MainActivity extends Activity {
                             : Lang.t("热点助手停了，热点要到系统设置里自己关", "Hotspot helper stopped. Turn off the hotspot in system settings"));
                 }
                 Pairing.cancelled = true;
+                Pairing.hurry();
                 send(ProxyService.STOP);
                 return;
             }
@@ -685,7 +701,7 @@ public class MainActivity extends Activity {
 
         /** 常见的几种直接填。密码留空表示沿用原来的。 */
         @JavascriptInterface public void saveExit(String json) throws JSONException {
-            JSONObject form = new JSONObject(json), before = prefs.exit();
+            JSONObject form = new JSONObject(json), before = shownExit();
             String user = form.optString("user").trim(), pass = form.optString("pass");
             if (pass.isEmpty() && before != null) pass = before.optString("password");
             JSONObject exit = new JSONObject().put("type", form.getString("type"))
@@ -945,6 +961,24 @@ public class MainActivity extends Activity {
             prefs.put("autoUpdate", on);
         }
 
+        /** 安装包里带的第三方组件和它们的许可。 */
+        @JavascriptInterface public String licenses() {
+            try {
+                java.io.InputStream in = getAssets().open("THIRD_PARTY.txt");
+                try {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                    return out.toString("UTF-8");
+                } finally {
+                    in.close();
+                }
+            } catch (IOException e) {
+                Log.w(TAG, "licenses", e);
+                return "";
+            }
+        }
+
         /** auto、manual，或者空串：先不用热点。 */
         @JavascriptInterface public void hotspotMode(String mode) {
             if (ProxyService.running && Hotspot.wifi(ProxyService.hotspots)) {
@@ -974,8 +1008,7 @@ public class MainActivity extends Activity {
 
     /** 静态 IP 或节点变了，旧的配对结果作废：运行中先换配置，再重新配对。 */
     private void refreshPairs() {
-        for (Pairing.Pair p : Pairing.pairs) p.delay = Pairing.UNTESTED;
-        Pairing.version.incrementAndGet();
+        Pairing.forget();
         if (ProxyService.running) send(ProxyService.RELOAD);
         send(ProxyService.TEST);
     }
@@ -1114,13 +1147,23 @@ public class MainActivity extends Activity {
         for (int i = 0; i < hot.size(); i++) s.append(i == 0 ? "" : " 或 ").append(hot.get(i).host());
         return s.append("\n端口：").append(ChainConfig.PORT).append("\n电脑也可以在系统的网络代理里填同样的内容。").toString();
     }
+
+    /** 界面上显示用，读不出来就先空着。 */
+    private JSONObject shownExit() {
+        try {
+            return prefs.exit();
+        } catch (IllegalStateException e) {
+            return null;
+        }
+    }
+
     private String exitLabel() {
-        JSONObject exit = prefs.exit();
+        JSONObject exit = shownExit();
         return exit == null ? "" : exit.optString("server") + ":" + exit.optInt("port");
     }
 
     private String exitType() {
-        JSONObject exit = prefs.exit();
+        JSONObject exit = shownExit();
         if (exit == null) return "";
         String type = exit.optString("type");
         if (exit.optBoolean("tls")) {
@@ -1132,7 +1175,7 @@ public class MainActivity extends Activity {
 
     /** 给填写界面用的，不带密码。 */
     private JSONObject exitForm() throws JSONException {
-        JSONObject exit = prefs.exit();
+        JSONObject exit = shownExit();
         if (exit == null) return new JSONObject().put("type", "");
         return new JSONObject().put("type", exit.optString("type")).put("tls", exit.optBoolean("tls"))
                 .put("skip", exit.optBoolean("skip-cert-verify")).put("server", exit.optString("server"))
